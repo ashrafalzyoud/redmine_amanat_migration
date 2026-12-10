@@ -1,0 +1,134 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<div class="amanat-panel amanat-migration-preview" dir="rtl">
+  <div class="amanat-heading">
+    <p class="amanat-eyebrow">AMĀNĀT · MIGRATION CONTROL</p>
+    <h2>معاينة الترحيل</h2>
+    <p>راجع أدناه ما سيحدث للبند والشركات والدفعات قبل التنفيذ. لم يتم تغيير أي بيانات بعد.</p>
+  </div>
+
+  <div class="amanat-kpis">
+    <div><strong>#<%= @summary[:source_issue_id] %></strong><span>البند الأصلي</span></div>
+    <div><strong><%= @summary[:counts][:companies] %></strong><span>شركات ستُنسخ</span></div>
+    <div><strong><%= @summary[:counts][:open_payments] %></strong><span>دفعات مفتوحة ستُنقل</span></div>
+    <div><strong><%= @summary[:counts][:closed_payments] %></strong><span>دفعات مغلقة ستبقى</span></div>
+  </div>
+
+  <section class="amanat-section">
+    <h3>ملخص العملية</h3>
+    <p><strong>مسار المعالجة:</strong> <%= @summary[:scenario] %></p>
+    <p><strong>العطاء:</strong> #<%= @summary[:parent_issue_id] %> · <strong>المشروع:</strong> <%= @summary[:project_id] %> · <strong>المرفقات التي ستُنسخ:</strong> <%= @summary[:files_to_duplicate] %></p>
+    <% selected_line = @summary[:new_amanat_item] %>
+    <% if selected_line[:numbering_values].present? && selected_line[:budget_line].present? %>
+      <% commitment_id = selected_line[:required_field_ids].last %>
+      <% budget_line = selected_line[:budget_line] %>
+      <p><strong>موقف الموازنة المختار:</strong> <%= budget_line[:tracker_name] %> · <%= budget_line[:subject] %> (#<%= budget_line[:id] %>) · البند: <%= budget_line[:general_label] %> / <%= budget_line[:sub_label] %> · الالتزام: <%= selected_line[:numbering_values][commitment_id] %></p>
+    <% end %>
+  </section>
+
+  <section class="amanat-section">
+    <h3>1. البند</h3>
+    <table class="list amanat-table amanat-preview-table">
+      <thead><tr><th>السجل</th><th>الإجراء</th><th>الحالة قبل الترحيل</th><th>الحالة بعد الترحيل</th><th>الحقول التي ستتغير</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>البند الأصلي #<%= @issue.id %><br><%= @issue.subject %></td>
+          <td>يبقى في مكانه وتتحول حالته إلى حالة الترحيل</td>
+          <td><%= @issue.status&.name || 'غير محددة' %></td>
+          <td><%= @summary.dig(:item_statuses, :original_after, :name) || 'غير محددة' %></td>
+          <td><%= render partial: 'preview_field_changes', locals: { changes: @summary[:old_item_changes], before: @summary[:old_item_fields_before], before_label: 'القيمة الحالية قبل الترحيل', after_label: 'القيمة بعد الترحيل' } %></td>
+        </tr>
+        <tr>
+          <td>بند الأمانات الجديد</td>
+          <td>تُنشأ نسخة ضمن العطاء والمشروع نفسيهما</td>
+          <td>—</td>
+          <td><%= @summary.dig(:item_statuses, :new_item, :name) || 'غير محددة' %> (حالة البند الأصلي الحالية)</td>
+          <td><%= render partial: 'preview_field_changes', locals: { changes: @summary[:new_item_changes], before: @summary[:new_item_fields_before], before_label: 'من البند الأصلي قبل النسخ', after_label: 'القيمة في بند الأمانات الجديد' } %></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="amanat-section">
+    <h3>2. الشركات</h3>
+    <% if @summary[:originals].empty? %>
+      <p>لا توجد شركات مرتبطة بالبند؛ لن تُنسخ أي شركة.</p>
+    <% else %>
+      <table class="list amanat-table amanat-preview-table">
+        <thead><tr><th>الشركة</th><th>الإجراء</th><th>الحالة قبل الترحيل</th><th>الحالة بعد الترحيل</th><th>الحقول التي ستتغير</th></tr></thead>
+        <tbody>
+          <% @summary[:originals].each do |company| %>
+            <tr>
+              <td>الشركة القديمة #<%= company[:company_id] %></td>
+              <td><%= company[:old_action] %></td>
+              <td><%= company.dig(:original_status, :name) || 'غير محددة' %></td>
+              <td><%= company.dig(:original_status_after, :name) || 'غير محددة' %></td>
+              <td><%= render partial: 'preview_field_changes', locals: { changes: company[:old_fields_after], before: company[:old_fields_before], before_label: 'القيمة الحالية قبل الترحيل', after_label: 'القيمة بعد الترحيل' } %></td>
+            </tr>
+            <tr>
+              <td>الشركة الجديدة المرتبطة ببند الأمانات</td>
+              <td><%= company[:new_action] %></td>
+              <td>—</td>
+              <td><%= company.dig(:new_status, :name) || 'غير محددة' %></td>
+              <td><%= render partial: 'preview_field_changes', locals: { changes: company[:new_fields_after], before: company[:new_fields_before], before_label: 'من الشركة القديمة قبل النسخ', after_label: 'القيمة في الشركة الجديدة' } %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+    <% if Array(@summary[:excluded_companies]).any? %>
+      <h4>شركات مستثناة وتبقى كما هي</h4>
+      <table class="list amanat-table amanat-preview-table">
+        <thead><tr><th>الشركة</th><th>حالتها الحالية</th><th>سبب الاستثناء</th><th>ما سيحدث</th></tr></thead>
+        <tbody><% @summary[:excluded_companies].each do |company| %>
+          <tr><td>الشركة #<%= company[:id] %></td><td><%= company.dig(:status, :name) || 'غير محددة' %></td><td><%= company[:reason] %></td><td>لن تُنسخ ولن تتغير هي أو دفعاتها</td></tr>
+        <% end %></tbody>
+      </table>
+    <% end %>
+  </section>
+
+  <section class="amanat-section">
+    <h3>3. الدفعات</h3>
+    <% payments = @summary[:originals].flat_map { |company| company[:payments].map { |payment| [company, payment] } } %>
+    <% if payments.empty? %>
+      <p>لا توجد دفعات مرتبطة بالشركات.</p>
+    <% else %>
+      <table class="list amanat-table amanat-preview-table">
+        <thead><tr><th>الدفعة</th><th>الشركة الأصلية</th><th>الإجراء</th><th>الحالة قبل الترحيل</th><th>الحالة بعد الترحيل</th><th>الحقول التي ستتغير</th></tr></thead>
+        <tbody>
+          <% payments.each do |company, payment| %>
+            <tr>
+              <td>#<%= payment[:id] %></td>
+              <td>#<%= company[:company_id] %></td>
+              <td><%= payment[:action] %></td>
+              <td><%= payment.dig(:status_before, :name) || 'غير محددة' %></td>
+              <td><%= payment.dig(:status_after, :name) || 'غير محددة' %></td>
+              <td><%= render partial: 'preview_field_changes', locals: { changes: payment[:field_changes], before: payment[:fields_before], before_label: 'قبل النقل', after_label: 'بعد النقل' } %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+    <p class="amanat-note">الدفعات المغلقة تبقى تحت الشركة القديمة دون تغيير. الدفعات المفتوحة تنتقل إلى الشركة الجديدة بالحالة نفسها. دفعات الشركات المستثناة تبقى كما هي.</p>
+  </section>
+
+  <section class="amanat-section">
+    <h3>معلومات إضافية</h3>
+    <p>سيتم نسخ روابط البنود والمرفقات وروابط طلبات الشراء الإضافية المسموح بها في الإعدادات. الحقول غير المذكورة في الجداول أعلاه تبقى كما هي.</p>
+  </section>
+
+  <%= form_tag create_issue_amanat_migration_path(@issue), method: :post do %>
+    <%= hidden_field_tag :snapshot_digest, @summary[:digest] %>
+    <%= hidden_field_tag :amanat_budget_line_id, @selected_budget_line_id %>
+    <%= hidden_field_tag :dashboard_position_id, @dashboard_position_id if @dashboard_position_id.present? %>
+    <%= hidden_field_tag :dashboard_target_position_id, @dashboard_target_position_id if @dashboard_target_position_id.present? %>
+    <%= hidden_field_tag :dashboard_target_tracker_id, @dashboard_target_tracker_id if @dashboard_target_tracker_id.present? %>
+    <%= hidden_field_tag :amanat_commitment_number, @commitment_number %>
+    <div class="amanat-action-row">
+      <label><%= check_box_tag :acknowledge, '1', false %> راجعت تفاصيل البند والشركات والدفعات وأوافق على تنفيذ الترحيل</label>
+      <%= submit_tag 'تأكيد وتنفيذ الترحيل', class: 'amanat-submit', data: { confirm: 'هل تريد تنفيذ الترحيل؟ راجع الحالات والحقول قبل التأكيد.' } %>
+      <%= link_to 'رجوع للبند الأصلي', issue_path(@issue), class: 'amanat-secondary' %>
+    </div>
+  <% end %>
+</div>

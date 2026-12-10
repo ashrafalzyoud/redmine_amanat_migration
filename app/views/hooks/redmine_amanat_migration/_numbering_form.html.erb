@@ -1,0 +1,9 @@
+<%# Redmine issue edit form, only for an item created by the Amanat plugin. %>
+<% payload = RedmineAmanatMigration::NumberingForm.edit_payload(issue) %>
+<% if payload %>
+  <script type="application/json" id="amanat-numbering-options"><%= raw json_escape(payload.to_json) %></script>
+  <%= javascript_include_tag 'amanat_numbering_form', plugin: 'redmine_amanat_migration' %>
+  <% unless payload[:commitment_text] %>
+    <p class="amanat-numbering-advice" role="alert">حقل رقم الالتزام #<%= payload[:ids][:commitment] %> نوعه <strong><%= payload[:commitment_format] %></strong> في Redmine؛ إدخال نص حر يحتاج أن يكون نوع الحقل نصياً في إعدادات الحقول المخصصة. لم يتم تعديل تعريفه على بقية النظام.</p>
+  <% end %>
+<% end %>

@@ -1,0 +1,35 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<% @page_heading = 'لمحة عامة'; @page_description = 'ملخص المخصص السنوي والمرصود والمتبقي لكل موقف مالي.' %>
+<%= render 'project_header' %>
+<% can_refresh_positions = User.current.allowed_to?(:view_amanat_migration_dashboard, @project) && User.current.allowed_to?(:edit_issues, @project) %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-overview-page" dir="rtl">
+  <section class="amanat-dashboard-card">
+    <div class="amanat-dashboard-section-head">
+      <div><h3>الملخص المالي</h3><p>معلومات الموقف المالي: المخصص السنوي، مجموع المرصود، والمتبقي من المخصص.</p></div>
+      <div class="amanat-overview-actions">
+        <span class="amanat-dashboard-count"><%= number_with_delimiter(@positions.size) %> موقف</span>
+        <% if can_refresh_positions && @positions.any? %>
+          <%= button_to refresh_project_amanat_positions_path(@project), method: :post, class: 'amanat-overview-refresh-all', data: { confirm: "سيعاد احتساب جميع المواقف المالية الظاهرة (#{@positions.size}) والمخصصات السنوية المرتبطة بها. هل تريد المتابعة؟" } do %>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg>
+            <span>تحديث الكل</span>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+    <% if @positions.empty? %><p class="amanat-dashboard-empty">لا توجد مواقف مالية إدارة ظاهرة في هذا المشروع.</p>
+    <% else %>
+      <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-summary-table amanat-overview-table">
+        <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>قيمة المخصص السنوي</th><th>مجموع المرصود</th><th>المتبقي من المخصص</th><% if can_refresh_positions %><th>تحديث</th><% end %></tr></thead>
+        <tbody><% @positions.each_with_index do |row,index| %><tr>
+          <td><%= index + 1 %></td>
+          <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
+          <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if RedmineMyRules::Configuration.tender_tracker_ids(:trust).include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
+          <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:annual_budget], delimiter: ',') %></td>
+          <td class="amanat-number"><%= number_with_delimiter(row[:totals][:observed], delimiter: ',') %></td>
+          <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:remaining_budget], delimiter: ',') %></td>
+          <% if can_refresh_positions %><td class="amanat-overview-refresh-cell"><%= button_to refresh_project_amanat_position_path(@project, row[:issue], return_to: 'overview'), method: :post, class: 'amanat-overview-refresh-one', title: "إعادة احتساب الموقف ##{row[:issue].id}", aria: { label: "إعادة احتساب الموقف المالي ##{row[:issue].id}" }, data: { confirm: "سيعاد احتساب الموقف المالي ##{row[:issue].id} والمخصص السنوي المرتبط به. هل تريد المتابعة؟" } do %><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.8 5a7 7 0 0 0 11.6-2"/></svg><% end %></td><% end %>
+        </tr><% end %></tbody>
+      </table></div>
+    <% end %>
+  </section>
+</div>

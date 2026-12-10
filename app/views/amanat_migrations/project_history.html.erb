@@ -1,0 +1,55 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<% @page_heading = 'سجل الترحيلات'; @page_description = 'سجل مجمّع حسب رقم القرار وموضوعه.' %>
+<%= render 'project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-history" dir="rtl">
+  <section class="amanat-dashboard-card">
+    <div class="amanat-dashboard-section-head">
+      <div><h3>سجل الترحيلات</h3><p>تظهر عمليات القرار الواحد مع البنود والشركات والدفعات التابعة له ضمن مجموعة واحدة.</p></div>
+    </div>
+
+    <%= form_tag project_amanat_history_path(@project), method: :get, class: 'amanat-history-filters' do %>
+      <div class="amanat-history-filter-grid">
+        <div><label for="history-decision">رقم القرار</label><%= text_field_tag :decision, @history_filters[:decision], id: 'history-decision', placeholder: 'ابحث برقم القرار' %></div>
+        <div><label for="history-original">البند الرئيسي / الأصلي</label><%= text_field_tag :original, @history_filters[:original], id: 'history-original', placeholder: 'اسم البند أو Tracker ID أو رقم البند' %></div>
+        <div><label for="history-migrated">البند المرحّل</label><%= text_field_tag :migrated, @history_filters[:migrated], id: 'history-migrated', placeholder: 'اسم البند أو Tracker ID أو رقم البند' %></div>
+      </div>
+      <div class="amanat-history-filter-actions"><%= submit_tag 'بحث في السجل', class: 'amanat-dashboard-primary-button' %><%= link_to 'مسح البحث', project_amanat_history_path(@project), class: 'amanat-dashboard-link' %></div>
+    <% end %>
+
+    <% if @history_groups.empty? %>
+      <p class="amanat-dashboard-empty">لا توجد عمليات تطابق معايير البحث في هذا المشروع.</p>
+    <% else %>
+      <div class="amanat-history-groups">
+        <% @history_groups.each_with_index do |group, group_index| %>
+          <section class="amanat-history-group amanat-history-tone-<%= (group_index % 6) + 1 %>">
+            <header class="amanat-history-group-title">
+              <div><span>رقم القرار</span><strong><%= h(group[:decision]) %></strong></div>
+              <div class="amanat-history-group-subject"><span>الموضوع</span><strong><%= h(group[:subject]) %></strong></div>
+              <span class="amanat-history-count"><%= group[:items].length %> عنصر</span>
+            </header>
+            <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-history-table">
+              <thead><tr><th>العنصر</th><th>البند الأصلي</th><th>Tracker الأصلي</th><th>البند المرحّل</th><th>Tracker المرحّل</th><th>رقم البند العام/رقم البند الفرعي</th><th>تاريخ العملية</th><th>المستخدم</th><th>السجل</th></tr></thead>
+              <tbody>
+                <% group[:items].each do |entry| %>
+                  <% original = entry[:original]; migrated = entry[:migrated]; run = entry[:run] %>
+                  <tr>
+                    <td><span class="amanat-history-kind"><%= h(entry[:kind]) %></span></td>
+                    <td><%= original ? link_to("##{original.id} · #{original.subject}", issue_path(original)) : 'غير متاح' %></td>
+                    <td><%= h(original&.tracker&.name || '—') %></td>
+                    <td><%= migrated ? link_to("#{migrated.id}#", issue_path(migrated)) : 'غير متاح' %></td>
+                    <td><%= h(migrated&.tracker&.name || '—') %></td>
+                    <td><%= h(entry[:migrated_budget_numbers].presence || '— / —') %></td>
+                    <td><%= format_time(run['created_at']) %></td>
+                    <td><%= h(entry[:user]&.name || "##{run['user_id']}") %></td>
+                    <td><%= link_to('التفاصيل', amanat_migration_audit_run_path(run['id'])) if User.current.admin? %></td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table></div>
+          </section>
+        <% end %>
+      </div>
+    <% end %>
+    <%= link_to 'عرض سجل العمليات الكامل', amanat_migration_audit_path, class: 'amanat-dashboard-link' if User.current.admin? %>
+  </section>
+</div>

@@ -1,0 +1,47 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<%= render 'project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-items-page" dir="rtl">
+  <section class="amanat-dashboard-card">
+    <div class="amanat-dashboard-section-head"><div><h3>مواقف مالية الإدارة المصنفة موازنة وبنود العمل التابعة لها</h3><p>تظهر المواقف التي لديها بند موازنة قابل للترحيل (#719 = 1434). لا تُحسب ضمن المتبقي حالات البند 105 و8 و52، والشركة 28 و29 و105، والدفعة 33 و53 و105.</p></div><span class="amanat-dashboard-count"><%= @positions.length %> موقف موازنة</span></div>
+    <% migration_rows = @positions %>
+    <% if migration_rows.empty? %><p class="amanat-dashboard-empty">لا توجد مواقف مالية مصنفة موازنة في هذا المشروع. يشترط وجود بند عمل تابع يحمل القيمة 1434 في الحقل #719.</p>
+    <% else %><div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-position-pick-table">
+      <colgroup><col /><col /><col /><% 18.times do %><col /><% end %><col /></colgroup>
+      <thead>
+        <tr><th rowspan="2">م</th><th rowspan="2">ID الموقف</th><th rowspan="2">نوع البند</th><th colspan="6" class="amanat-group-work">بنود العمل</th><th colspan="6" class="amanat-group-companies">الشركات المرتبطة ببنود العمل</th><th colspan="6" class="amanat-group-payments">الدفعات المرتبطة بالشركات</th><th rowspan="2">الإجراء</th></tr>
+        <tr>
+          <th class="amanat-subhead-work">إجمالي</th><th class="amanat-subhead-work">ملغى</th><th class="amanat-subhead-work">مسدّد كليًا</th><th class="amanat-subhead-work">مؤهل</th><th class="amanat-subhead-work">مرحّل</th><th class="amanat-subhead-work">متبقٍ</th>
+          <th class="amanat-subhead-companies">إجمالي</th><th class="amanat-subhead-companies">ملغى/مفسوخ</th><th class="amanat-subhead-companies">مسدّد كليًا</th><th class="amanat-subhead-companies">مؤهل</th><th class="amanat-subhead-companies">مرحّل</th><th class="amanat-subhead-companies">متبقٍ</th>
+          <th class="amanat-subhead-payments">إجمالي</th><th class="amanat-subhead-payments">ملغى</th><th class="amanat-subhead-payments">مسدّد</th><th class="amanat-subhead-payments">مؤهل</th><th class="amanat-subhead-payments">مرحّل</th><th class="amanat-subhead-payments">متبقٍ</th>
+        </tr>
+      </thead>
+      <tbody><% migration_rows.each_with_index do |row,index| %>
+        <% trust_type = RedmineMyRules::Configuration.tender_tracker_ids(:trust).include?(row[:tracker_id].to_i) %>
+        <tr>
+          <td><%= index + 1 %></td>
+          <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
+          <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if trust_type %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
+          <td class="amanat-number amanat-count-work"><%= number_with_delimiter(row[:item_count]) %></td>
+          <td class="amanat-number amanat-count-work"><%= number_with_delimiter(row[:canceled_item_count]) %></td>
+          <td class="amanat-number amanat-count-work"><%= number_with_delimiter(row[:fully_paid_count]) %></td>
+          <td class="amanat-number amanat-count-work"><%= number_with_delimiter(row[:eligible_item_count]) %></td>
+          <td class="amanat-number amanat-count-work"><%= number_with_delimiter(row[:migrated_count]) %></td>
+          <td class="amanat-number amanat-count-work"><%= number_with_delimiter(row[:remaining_count]) %></td>
+          <td class="amanat-number amanat-count-companies"><%= number_with_delimiter(row[:companies_total_count]) %></td>
+          <td class="amanat-number amanat-count-companies"><%= number_with_delimiter(row[:companies_canceled_count]) %></td>
+          <td class="amanat-number amanat-count-companies"><%= number_with_delimiter(row[:companies_fully_paid_count]) %></td>
+          <td class="amanat-number amanat-count-companies"><%= number_with_delimiter(row[:companies_eligible_count]) %></td>
+          <td class="amanat-number amanat-count-companies"><%= number_with_delimiter(row[:migrated_companies_count]) %></td>
+          <td class="amanat-number amanat-count-companies"><%= number_with_delimiter(row[:remaining_companies_count]) %></td>
+          <td class="amanat-number amanat-count-payments"><%= number_with_delimiter(row[:payments_total_count]) %></td>
+          <td class="amanat-number amanat-count-payments"><%= number_with_delimiter(row[:payments_canceled_count]) %></td>
+          <td class="amanat-number amanat-count-payments"><%= number_with_delimiter(row[:payments_fully_paid_count]) %></td>
+          <td class="amanat-number amanat-count-payments"><%= number_with_delimiter(row[:payments_eligible_count]) %></td>
+          <td class="amanat-number amanat-count-payments"><%= number_with_delimiter(row[:migrated_payments_count]) %></td>
+          <td class="amanat-number amanat-count-payments"><%= number_with_delimiter(row[:remaining_payments_count]) %></td>
+          <td class="amanat-position-action"><%= link_to 'فتح جدول ترحيل البنود ←', project_amanat_position_path(@project, row[:issue]), class: 'amanat-open-migration' %></td>
+        </tr>
+      <% end %></tbody>
+    </table></div><% end %>
+  </section>
+</div>

@@ -1,0 +1,297 @@
+<% configs = RedmineAmanatMigration::Configuration.options %>
+<% trackers = Tracker.order(:name).map { |t| ["#{t.name} (##{t.id})", t.id.to_s] } %>
+<% statuses = IssueStatus.order(:position).map { |s| ["#{s.name} (##{s.id})", s.id.to_s] } %>
+<% issue_fields = IssueCustomField.order(:name).map { |f| ["#{f.name} (##{f.id})", f.id.to_s] } %>
+<% field_ids = RedmineAmanatMigration::FieldIds %>
+<% budget_field_id = field_ids[:budget_class] %>
+<% num_general, num_sub, num_commitment = field_ids.numbers %>
+<% budget_field = IssueCustomField.find_by(id: budget_field_id) %>
+<% budget_field_valid = budget_field.present? %>
+<% budget_values = budget_field_valid ? RedmineAmanatMigration::ItemTransformation.budget_options(budget_field) : [] %>
+<% saved_budget = configs['amanat_budget_value'].to_s.strip %>
+<% selected_budget_option = RedmineAmanatMigration::ItemTransformation.matching_budget_option(budget_values, saved_budget) %>
+<% saved_budget_valid = saved_budget.empty? || selected_budget_option.present? %>
+<% budget_selected_key = selected_budget_option ? selected_budget_option.last : '' %>
+<% auto_budget = budget_values.select { |(label, _key)| RedmineAmanatMigration::Configuration.normalize_status_name(label).start_with?('امانات') } %>
+<% picker = ->(key, values, empty_label = '— اكتشاف تلقائي —') { select_tag "settings[#{key}]", options_for_select([[empty_label, '']] + values, configs[key].to_s), id: "amanat-#{key}", class: 'amanat-input' } %>
+<% input = ->(key, placeholder = '') { text_field_tag "settings[#{key}]", configs[key], id: "amanat-#{key}", class: 'amanat-input', placeholder: placeholder } %>
+<% toggle = ->(key) { safe_join([hidden_field_tag("settings[#{key}]", '0'), check_box_tag("settings[#{key}]", '1', configs[key].to_s == '1', id: "amanat-#{key}", class: 'amanat-toggle-input')]) } %>
+<% workflow_topics = { 'tenders' => 'العطاءات', 'advances' => 'السلف', 'direct_purchase' => 'الشراء المباشر', 'shared' => 'المشترك' } %>
+<% saved_workflow_topics = configs['workflow_script_topics'].is_a?(Hash) ? configs['workflow_script_topics'] : {} %>
+<% saved_workflow_enabled = configs['workflow_script_enabled'].is_a?(Hash) ? configs['workflow_script_enabled'] : {} %>
+<% workflow_scripts = RedmineMyRules::WorkflowRunner::MANIFEST.flat_map do |workflow| %>
+  <% workflow.fetch('events', {}).map do |event, path| %>
+    <% category = saved_workflow_topics[path] || workflow.fetch('topic', 'shared') %>
+    <% category = workflow.fetch('topic', 'shared') unless workflow_topics.key?(category.to_s) %>
+    <% enabled = saved_workflow_enabled.key?(path) ? saved_workflow_enabled[path].to_s == '1' : RedmineMyRules::ProjectRuleSettings::DEFAULT_WORKFLOW_KEYS.include?(workflow.fetch('key')) %>
+    <% { workflow: workflow, event: event, path: path, category: category.to_s, enabled: enabled } %>
+  <% end %>
+<% end %>
+<%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<div class="amanat-admin" dir="rtl">
+  <header class="amanat-admin-hero">
+    <div class="amanat-hero-overline">REDMINE AMANAT + MY RULES · v0.13.26</div>
+    <div class="amanat-hero-head">
+      <div>
+        <h2>إعدادات الإضافة الموحدة</h2>
+        <p>تجمع هذه الصفحة إعدادات ترحيل الأمانات وقواعد سير العمل. الزر يظهر على بند العمل المؤهل وغير المرحّل، ثم تتابع قواعد كل مشروع تشغيله بحسب اختياراته.</p>
+      </div>
+      <div class="amanat-hero-links"><%= link_to 'سجل الترحيلات', amanat_migration_audit_path, class: 'button' %></div>
+    </div>
+    <div class="amanat-config-summary" role="list" aria-label="ملخص إعدادات البلجن">
+      <span role="listitem"><strong>نوع بند العمل</strong> Tracker الأساسي</span>
+      <span role="listitem"><strong>تصنيف الموازنة</strong> Custom Field #<%= budget_field_id %></span>
+      <span role="listitem"><strong>اسم النسخة الجديدة</strong> مطابق للاسم الأصلي</span>
+    </div>
+  </header>
+
+  <section class="amanat-admin-card" aria-labelledby="amanat-finance-title">
+    <h3 id="amanat-finance-title">التحكم المالي بالبند القديم والبند الجديد</h3>
+    <p>اختر الحالة ثم قاعدة كل حقل. «قاعدة الحالة» تحافظ على الحسابات الأصلية، و«نفس القيمة» تأخذ قيمة الحقل من البند الأصلي قبل الترحيل. مصادر القيم دائماً من البند الأصلي قبل أي تعديل، وليست من الشركات أو الدفعات.</p>
+    <p><strong>افتراضياً في الحالة الأولى: المرصودة #<%= field_ids[:budget] %> وغير المسددة #<%= field_ids[:unpaid] %> للبند القديم = 0.</strong> اختيارك الصريح يتقدم على هذه القاعدة. إعدادات الشركات والدفعات لا تتغير من هذا القسم.</p>
+    <label for="amanat-additional-financial">حقول مالية إضافية مخزنة كنص (IDs مفصولة بفاصلة)</label>
+    <%= text_field_tag 'settings[additional_financial_field_ids]', configs['additional_financial_field_ids'], id: 'amanat-additional-financial', class: 'amanat-input', placeholder: 'مثال: 600,601' %>
+    <small>الحقول الخمسة الأساسية وكل الحقول الرقمية تظهر تلقائياً. أضف حقول المبالغ النصية واحفظ لتظهر. لا تضف حقول التصنيف أو أرقام القرار والبند.</small>
+    <% begin %>
+      <% financial_fields = RedmineAmanatMigration::Configuration.financial_fields(configs) %>
+      <% saved_rules = RedmineAmanatMigration::Configuration.financial_rules(configs) %>
+      <%= hidden_field_tag 'settings[item_financial_rules_json]', saved_rules.to_json, id: 'amanat-financial-rules-json' %>
+      <script type="application/json" id="amanat-financial-fields"><%= raw json_escape(financial_fields.map { |f| [f.id.to_s, f.name] }.to_json) %></script>
+      <div id="amanat-financial-editor">
+        <p><label for="amanat-financial-case">الحالة</label>
+          <%= select_tag 'amanat_financial_case', options_for_select(RedmineAmanatMigration::Planner::CASES.map { |key, title| [title, key] }), id: 'amanat-financial-case', class: 'amanat-input' %></p>
+        <p><label for="amanat-financial-search">بحث باسم الحقل أو رقمه</label>
+          <input type="search" id="amanat-financial-search" class="amanat-input" placeholder="اسم الحقل أو ID"></p>
+        <p>كل الحقول جاهزة بقواعدها الافتراضية. يظهر 20 حقلاً في الصفحة لتسريع العرض؛ التنقل والبحث لا يمسحان اختياراتك. اضغط حفظ إعدادات البلجن لاعتمادها.</p>
+        <div class="amanat-financial-scroll"><table class="list amanat-financial-table">
+          <thead><tr><th>الحقل المالي</th><th>البند القديم بعد الترحيل</th><th>البند الجديد بعد الترحيل</th></tr></thead>
+          <tbody id="amanat-financial-rows"></tbody>
+        </table></div>
+        <p><button type="button" id="amanat-financial-prev">السابق</button>
+        <span id="amanat-financial-page" role="status" aria-live="polite"></span>
+        <button type="button" id="amanat-financial-next">التالي</button></p>
+      </div>
+      <noscript><p>تعديل القواعد المالية يحتاج JavaScript. القواعد المحفوظة لا تتغير عند حفظ باقي الإعدادات.</p></noscript>
+      <%= javascript_include_tag 'amanat_financial_settings', plugin: 'redmine_amanat_migration' %>
+    <% rescue RedmineAmanatMigration::ConfigurationError => e %>
+      <p class="amanat-state-error"><%= e.message %> — صحح الإعداد أعلاه ثم احفظ.</p>
+    <% end %>
+  </section>
+
+  <section class="amanat-admin-card" aria-labelledby="amanat-section-target">
+    <div class="amanat-card-header">
+      <span class="amanat-step">01</span>
+      <div><h3 id="amanat-section-target">إعداد بند الأمانات الجديد</h3><p>الاسم يُنسخ دون تغيير، ويُحدّث Tracker وتصنيف الموازنة في النسخة الجديدة فقط.</p></div>
+    </div>
+    <div class="amanat-settings-grid">
+      <div class="amanat-setting-field">
+        <label>اسم بند العمل الجديد</label>
+        <div class="amanat-readonly-value"><strong>نفس اسم بند العمل القديم حرفياً</strong><span>ثابت · غير قابل للتعديل من تكوين البلجن</span></div>
+        <small>لا يتم تغيير العنوان أو إضافة كلمة «أمانات». التمييز يكون من Tracker وتصنيف الموازنة فقط. الإعداد القديم للاسم متجاهل حتى إن ظل محفوظاً.</small>
+      </div>
+      <div class="amanat-setting-field">
+        <label for="amanat-amanat_target_tracker_id">نوع بند الأمانات (Tracker)</label>
+        <%= picker.call('amanat_target_tracker_id', trackers, '— اكتشاف Tracker أمانات من مشروع السنة —') %>
+        <small>هذا هو الحقل الأساسي <code>issues.tracker_id</code>. عند الترحيل يعتمد البلجن على <strong>مشروع البند الحالي فقط</strong>: إذا وُجد نوع أمانات واحد يُختار مباشرة، وإذا تعددت الأنواع تظهر للمستخدم قائمة للاختيار قبل تنفيذ أي تعديل. لا يتم استعمال القيمة العامة القديمة لتحديد الوجهة ولا يلزم تعديلها بين المشاريع.</small>
+      </div>
+      <div class="amanat-setting-field amanat-field-wide">
+        <div class="amanat-inline-label"><label for="amanat-amanat_budget_value">تصنيف بند الموازنة</label><span class="amanat-field-chip">ID <%= budget_field_id %></span></div>
+        <%= hidden_field_tag 'settings[amanat_budget_field_id]', budget_field_id.to_s %>
+        <% if budget_field_valid && budget_values.any? %>
+          <%= select_tag 'settings[amanat_budget_value]', options_for_select([['— اكتشاف خيار أمانات تلقائياً إن كان وحيداً —', '']] + budget_values, budget_selected_key), id: 'amanat-amanat_budget_value', class: 'amanat-input amanat-budget-select' %>
+          <small>الخيارات مُحمّلة مباشرةً من الحقل <strong>#<%= budget_field_id %>: <%= budget_field.name %></strong> في Redmine. إذا كان نوعه Key/value list يظهر اسم التصنيف ويحفظ ID الخيار الصحيح، ولا يستخدم نص الاسم كقيمة مخزنة.</small>
+          <% if auto_budget.one? %><div class="amanat-state-line amanat-state-good">خيار الأمانات الذي تم التعرف عليه: <strong><%= auto_budget.first.first %> (ID <%= auto_budget.first.last %>)</strong></div><% end %>
+          <% if auto_budget.length > 1 && saved_budget.empty? %><div class="amanat-state-line amanat-state-warn">هناك أكثر من قيمة تبدأ بـ«أمانات»؛ اختَر القيمة الصحيحة من القائمة قبل الترحيل.</div><% end %>
+          <% unless saved_budget_valid %><div class="amanat-state-line amanat-state-warn">القيمة المحفوظة من النسخة السابقة «<%= saved_budget %>» ليست ضمن خيارات الحقل 539. اختر القيمة الصحيحة ثم اضغط حفظ أسفل الصفحة.</div><% end %>
+        <% else %>
+          <%= hidden_field_tag 'settings[amanat_budget_value]', '' %>
+          <div class="amanat-state-line amanat-state-error" role="alert">
+            <% if budget_field.nil? %>
+              الحقل المخصص رقم <%= budget_field_id %> غير موجود في Redmine. لن يتم أي ترحيل قبل التحقق منه.
+            <% else %>
+              الحقل <%= budget_field_id %> لا يعرض خيارات فعالة حالياً. إذا كان من نوع Key/value list، افتح «Possible values → Edit» وتحقق من وجود خيارات فعالة.
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </section>
+
+  <section class="amanat-admin-card" aria-labelledby="amanat-section-numbers">
+    <div class="amanat-card-header">
+      <span class="amanat-step">02</span>
+      <div><h3 id="amanat-section-numbers">حقول تُعبّأ بعد النسخ</h3><p>تُفرّغ في بند الأمانات الجديد، وبعد نجاح الترحيل تُفتح شاشة تعديله لإدخال الأرقام من الورقة.</p></div>
+    </div>
+    <div class="amanat-settings-grid amanat-three-cols">
+      <div class="amanat-setting-field">
+        <label for="amanat-amanat_decision_field_id">رقم القرار</label>
+        <%= picker.call('amanat_decision_field_id', issue_fields, '— تحديد تلقائي بالاسم —') %>
+      </div>
+      <div class="amanat-setting-field">
+        <label for="amanat-amanat_general_field_id">رقم البند العام</label>
+        <%= hidden_field_tag 'settings[amanat_general_field_id]', num_general.to_s %><div class="amanat-readonly-value"><strong>Issue Custom Field #<%= num_general %></strong><span>خيارات Redmine الحقيقية من قاعدة البيانات عند تعديل البند</span></div>
+      </div>
+      <div class="amanat-setting-field">
+        <label for="amanat-amanat_sub_field_id">رقم البند الفرعي</label>
+        <%= hidden_field_tag 'settings[amanat_sub_field_id]', num_sub.to_s %><div class="amanat-readonly-value"><strong>Issue Custom Field #<%= num_sub %></strong><span>خيارات Redmine الحقيقية من قاعدة البيانات عند تعديل البند</span></div>
+      </div>
+      <div class="amanat-setting-field">
+        <label for="amanat-amanat_commitment_field_id">رقم الالتزام (يُدخله المستخدم أثناء الترحيل)</label>
+        <%= hidden_field_tag 'settings[amanat_commitment_field_id]', num_commitment.to_s %><div class="amanat-readonly-value"><strong>Issue Custom Field #<%= num_commitment %></strong><span>إدخال نصي إذا كان تعريف الحقل في Redmine يدعم النص</span></div>
+      </div>
+    </div>
+    <div class="amanat-field-diagnostics">
+      <strong>حقول الترقيم المرتبطة بقاعدة البيانات</strong>
+      <% [num_general, num_sub, num_commitment].each do |field_id| %>
+        <% field = IssueCustomField.find_by(id: field_id) %>
+        <div class="amanat-field-diagnostic">
+          <span>#<%= field_id %> · <%= {num_general => 'رقم البند العام', num_sub => 'رقم البند الفرعي', num_commitment => 'رقم الالتزام'}[field_id] %></span>
+          <% if field %>
+            <span>نوع الحقل: <strong><%= field.field_format %></strong></span>
+            <% if [num_general, num_sub].include?(field_id) %>
+              <span>خيارات قاعدة البيانات: <strong><%= RedmineAmanatMigration::NumberingForm.choices(field).length %></strong></span>
+            <% elsif !RedmineAmanatMigration::NumberingForm.text_compatible?(field) %>
+              <span class="amanat-state-error">#<%= num_commitment %> مُعرّف كقائمة/نوع غير نصي. لإدخال رقم التزام حر، يجب تعديل نوع الحقل نفسه إلى نص في إدارة حقول Redmine بعد مراجعة تأثيره على السجلات الحالية. لن يغير البلجن تعريف الحقل العام خفيةً.</span>
+            <% else %>
+              <span>حقل كتابة حرة في شاشة تعديل بند الأمانات</span>
+            <% end %>
+          <% else %>
+            <span class="amanat-state-error">الحقل غير موجود؛ تحقّق من تعريف Custom Fields</span>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <p class="amanat-callout">قبل تنفيذ الترحيل يختار المستخدم موقف مالي الإدارة #184 من المشروع نفسه. يحدد الحقل #448 نوع Tracker الأمانات (200–207، 213، 222)، وتُقرأ منه قيمتا البند العام والفرعي (#536 و#537). يدخل المستخدم رقم الالتزام في شاشة الترحيل. يبقى الموقف المالي المرجعي دون تعديل.</p>
+    <p class="amanat-callout">الحالة الثانية فقط: حقل الوفر المالي برقم <strong>#<%= field_ids[:savings] %></strong> كما أكد مسؤول النظام. لا يعتمد الترحيل على اسم الحقل ولا على أي اختيار قديم محفوظ في الإعدادات.</p>
+    <div class="amanat-setting-field">
+      <label>حقل الوفر المالي (الحالة الثانية)</label>
+      <div class="amanat-readonly-value"><strong>Custom Field #<%= field_ids[:savings] %></strong><span>رقم مؤكد · لا يحتاج إلى اختيار</span></div>
+      <% if IssueCustomField.find_by(id: field_ids[:savings]).nil? %>
+        <p class="amanat-state-error">تنبيه: Custom Field #<%= field_ids[:savings] %> غير موجود في حقول Issues؛ لن ينفذ البلجن الحالة الثانية حفاظاً على البيانات.</p>
+      <% end %>
+    </div>
+  </section>
+
+  <section class="amanat-admin-card" aria-labelledby="amanat-field-ids-title">
+    <h3 id="amanat-field-ids-title">أرقام الحقول المخصصة (خاصة بنظامك)</h3>
+    <p>الحقول المالية الستة لها مصدر واحد في إعدادات شروط العطاءات أدناه. هنا اضبط فقط حقول التصنيف والأرقام؛ يرفض البلجن الترحيل إذا كان رقم غير مالي مكرراً أو غير موجود.</p>
+    <div class="amanat-settings-grid amanat-three-cols">
+      <% { budget_class: 'تصنيف بند الموازنة', number_general: 'رقم البند العام', number_sub: 'رقم البند الفرعي',
+           number_commitment: 'رقم الالتزام' }.each do |name, label| %>
+        <div class="amanat-setting-field">
+          <label for="amanat-field-id-<%= name %>"><%= label %></label>
+          <%= number_field_tag "settings[field_id_#{name}]", field_ids[name], id: "amanat-field-id-#{name}", class: 'amanat-input', min: 1, step: 1 %>
+        </div>
+      <% end %>
+    </div>
+  </section>
+
+  <section class="amanat-admin-card" aria-labelledby="amanat-section-status">
+    <div class="amanat-card-header">
+      <span class="amanat-step">03</span>
+      <div><h3 id="amanat-section-status">حالات Redmine المستخدمة</h3><p>البلجن يستخدم الحالات الموجودة ولا يضيف حالات جديدة.</p></div>
+    </div>
+    <div class="amanat-settings-grid">
+      <div class="amanat-setting-field"><label for="amanat-item_migrated_status_id">حالة البند القديم بعد الترحيل</label><%= picker.call('item_migrated_status_id', statuses, '— مرحل أمانات (اكتشاف تلقائي) —') %></div>
+      <div class="amanat-setting-field"><label>حالة الشركة القديمة بعد الترحيل</label><p class="amanat-callout">تستخدم الحالة نفسها المحددة للبند القديم (افتراضيًا: مرحل أمانات #105). الدفعات المفتوحة تنتقل إلى الشركة الجديدة مع الاحتفاظ بحالتها الأصلية. تبقى الحالتان #28 «تسديد كلي للشركة» و#29 «فسخ الشركة» كما هما وتُستبعدان من الترحيل.</p></div>
+      <div class="amanat-setting-field"><label for="amanat-company_fully_paid_status_id">حالة الشركة القديمة إذا كانت كل الدفعات مغلقة</label><%= picker.call('company_fully_paid_status_id', statuses, '— تسديد كلي للشركة (اكتشاف تلقائي) —') %></div>
+      <div class="amanat-setting-field"><label for="amanat-closed_payment_status_ids">حالات الدفعة المغلقة</label><%= input.call('closed_payment_status_ids', 'مثال: 5,12 أو فارغ لاكتشاف سددت المعاملة') %><small>اكتب IDs مفصولة بفاصلة إذا عندك أكثر من حالة. غير ذلك اتركه فارغاً للتعرف على «سددت المعاملة».</small></div>
+    </div>
+    <details class="amanat-inner-details"><summary>عرض قائمة الحالات الموجودة في Redmine</summary><p class="amanat-options-list"><%= statuses.map(&:first).join(' · ') %></p></details>
+  </section>
+
+  <section class="amanat-admin-card" aria-labelledby="amanat-section-control">
+    <div class="amanat-card-header">
+      <span class="amanat-step">04</span>
+      <div><h3 id="amanat-section-control">التشغيل والصلاحيات</h3><p>إعدادات عامة، دون الحاجة لاختيار بند عمل محدد.</p></div>
+    </div>
+    <div class="amanat-permission-card" role="note">
+      <strong>صلاحيتان لوحدة «موقف مالي الإدارة»</strong>
+      <p>تداران من <%= link_to 'الإدارة ← الأدوار والصلاحيات (Roles and permissions)', roles_path %>، ثم يُمنح الدور للمستخدم أو المجموعة من <strong>إعدادات المشروع ← الأعضاء</strong>. المدير العام يملك الصلاحيات تلقائياً.</p>
+      <ul>
+        <li><strong>عرض وتحديث الموقف المالي للإدارة</strong>: لمحة عامة، الموقف المالي، التنبيهات، الإحصاءات، ربط بنود الموازنة، والمخصص السنوي الإجمالي، مع تحديث المجاميع والتحقق منها.</li>
+        <li><strong>ترحيل الأمانات وسجل الترحيلات</strong>: شاشة ترحيل البنود، سجل الترحيلات، وتفاصيل الموقف وأزرار تحديث البنود والشركات والدفعات.</li>
+      </ul>
+      <p>تتطلب أزرار التحديث أيضاً صلاحية <code>edit_issues</code> للمشروع. صلاحية الترحيل تُفحص على الخادم كذلك، وليس بإخفاء الزر فقط.</p>
+    </div>
+    <div class="amanat-toggle-grid">
+      <div class="amanat-toggle-row"><div><label for="amanat-enabled">تفعيل زر نسخ لغايات الترحيل</label><small>يظهر على بنود العمل المؤهلة فقط.</small></div><%= toggle.call('enabled') %></div>
+
+      <div class="amanat-toggle-row"><div><label for="amanat-copy_watchers">نسخ المتابعين</label><small>ينسخ Watchers للبند والشركات الجديدة.</small></div><%= toggle.call('copy_watchers') %></div>
+      <div class="amanat-setting-field"><label for="amanat-max_tree_nodes">الحد الأقصى لعناصر شجرة العطاء</label><%= number_field_tag 'settings[max_tree_nodes]', configs['max_tree_nodes'].presence || '10000', min: 1, max: 100000, id: 'amanat-max_tree_nodes', class: 'amanat-input' %></div>
+    </div>
+  </section>
+
+  <details class="amanat-admin-details" <%= 'open' if configs['advanced_item_filters'].to_s == '1' %>>
+    <summary><span class="amanat-details-title">إعدادات متقدمة · شجرة العمل والربط</span><span class="amanat-details-hint">اختيارية — افتح فقط إذا كان نظامك يحتاج تمييزاً إضافياً</span></summary>
+    <div class="amanat-advanced-content">
+      <p class="amanat-callout">الافتراضي: عطاء جذر ← بند عمل ← شركة ← دفعة، وكلها Issues. أي بند غير مرحّل تحت العطاء مؤهل، دون تحديد ID بند معيّن.</p>
+      <div class="amanat-settings-grid">
+        <div class="amanat-setting-field"><label for="amanat-tender_tracker_id">Tracker العطاء (اختياري)</label><%= picker.call('tender_tracker_id', trackers, '— كل Issue جذر يعتبر عطاء —') %></div>
+        <div class="amanat-setting-field"><label for="amanat-company_tracker_id">Tracker الشركة (اختياري)</label><%= picker.call('company_tracker_id', trackers, '— أبناء البند هم الشركات —') %></div>
+        <div class="amanat-setting-field"><label for="amanat-payment_tracker_id">Tracker الدفعة (اختياري)</label><%= picker.call('payment_tracker_id', trackers, '— أبناء الشركة هم الدفعات —') %></div>
+        <div class="amanat-toggle-row"><div><label for="amanat-allow_nested_tenders">السماح بعطاء ليس في جذر الشجرة</label><small>يعمل فقط إذا اخترت Tracker عطاء.</small></div><%= toggle.call('allow_nested_tenders') %></div>
+        <div class="amanat-toggle-row"><div><label for="amanat-advanced_item_filters">تفعيل فلترة متقدمة لبند العمل</label><small>لا تستخدمها إلا إذا تحت العطاء Issues ليست بنود عمل.</small></div><%= toggle.call('advanced_item_filters') %></div>
+        <div class="amanat-setting-field"><label for="amanat-item_tracker_id">Tracker بند العمل (عند تفعيل الفلترة)</label><%= picker.call('item_tracker_id', trackers, '— لا تقييد للـTracker —') %></div>
+        <div class="amanat-setting-field"><label for="amanat-item_kind_custom_field_id">حقل مخصص إضافي للفلترة (عند الحاجة)</label><%= picker.call('item_kind_custom_field_id', issue_fields, '— بدون فلترة بحقل مخصص —') %><small>هذا الخيار ليس «نوع بند العمل» الأساسي؛ نوع بند العمل عندك هو Tracker أعلاه.</small></div>
+        <div class="amanat-setting-field"><label for="amanat-item_kind_value">القيمة المطلوبة لحقل الفلترة الإضافي</label><%= input.call('item_kind_value', 'اكتب قيمة الحقل فقط إذا اخترت حقلاً مخصصاً') %></div>
+        <div class="amanat-setting-field amanat-field-wide"><label for="amanat-extra_issue_link_tables">جداول الربط الخارجية لطلبات الشراء</label><%= text_area_tag 'settings[extra_issue_link_tables]', configs['extra_issue_link_tables'], id: 'amanat-extra_issue_link_tables', class: 'amanat-input', rows: 3, placeholder: 'purchase_request_links:issue_id' %><small>يُنسخ Issue Relations تلقائياً. أي جدول ربط مخصص يحتاج الاسم والعمود الفعليين، ولا يتم افتراضهما.</small></div>
+      </div>
+    </div>
+  </details>
+
+  <section class="amanat-admin-card amanat-workflow-script-settings" aria-labelledby="amanat-workflow-script-title">
+    <div class="amanat-card-header">
+      <span class="amanat-step">05</span>
+      <div>
+        <h3 id="amanat-workflow-script-title">تصنيف وتفعيل سكربتات سير العمل</h3>
+        <p>ملفات الأحداث وعددها <%= workflow_scripts.length %>. اختر القسم لكل سكربت، وحدد مربع التفعيل لتشغيله. تبقى اختيارات المشروع ووحداته مطلوبة أيضاً.</p>
+      </div>
+    </div>
+    <% workflow_topics.each do |topic, topic_label| %>
+      <div class="amanat-workflow-topic" data-workflow-topic-panel="<%= topic %>">
+        <h4><%= h topic_label %> <span class="description" data-workflow-topic-count>(<%= workflow_scripts.count { |script| script[:category] == topic } %>)</span></h4>
+        <div class="amanat-workflow-script-scroll">
+          <table class="list amanat-workflow-script-table">
+            <thead><tr><th>تفعيل</th><th>اسم السكربت</th><th>القاعدة والحدث</th><th>القسم</th></tr></thead>
+            <tbody id="amanat-workflow-scripts-<%= topic %>">
+              <% workflow_scripts.select { |script| script[:category] == topic }.each do |script| %>
+                <% workflow = script[:workflow] %>
+                <% path = script[:path] %>
+                <tr data-workflow-script-row>
+                  <td>
+                    <%= hidden_field_tag "settings[workflow_script_enabled][#{path}]", '0' %>
+                    <%= check_box_tag "settings[workflow_script_enabled][#{path}]", '1', script[:enabled], class: 'amanat-workflow-script-toggle', aria: { label: "تفعيل #{path}" } %>
+                  </td>
+                  <td><code dir="ltr"><%= h path %></code></td>
+                  <td><strong><%= h workflow.fetch('name') %></strong><br><span class="description"><%= h script[:event] %> · المفتاح <%= h workflow.fetch('key') %></span></td>
+                  <td><%= select_tag "settings[workflow_script_topics][#{path}]", options_for_select(workflow_topics.to_a.map { |key, label| [label, key] }, script[:category]), class: 'amanat-input amanat-workflow-topic-select', data: { workflow_topic_select: true } %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <% end %>
+    <p class="amanat-callout">التصنيف يحدد وحدة المشروع التي تسمح بتشغيل السكربت. إلغاء تفعيله يمنع تشغيله حتى لو كان مختاراً في إعدادات المشروع. الافتراضي هو السكربتات التابعة للقواعد الـ25 المختارة حالياً.</p>
+  </section>
+  <%= javascript_tag do %>
+    document.querySelectorAll('[data-workflow-topic-select]').forEach(function (select) {
+      select.addEventListener('change', function () {
+        var row = select.closest('[data-workflow-script-row]');
+        var target = document.getElementById('amanat-workflow-scripts-' + select.value);
+        if (row && target) target.appendChild(row);
+        document.querySelectorAll('[data-workflow-topic-panel]').forEach(function (panel) {
+          var body = panel.querySelector('tbody');
+          var count = panel.querySelector('[data-workflow-topic-count]');
+          if (body && count) count.textContent = '(' + body.querySelectorAll('[data-workflow-script-row]').length + ')';
+        });
+      });
+    });
+  <% end %>
+
+  <div class="amanat-save-hint" role="note"><strong>الخطوة الأخيرة:</strong> اضغط «حفظ / Save» الموجود أسفل صفحة إعدادات Redmine. بعد الحفظ، جرّب على بند تجريبي وتأكد من تصنيف 539 وTracker الأمانات قبل استخدام بيانات حقيقية.</div>
+</div>
+
+<hr />
+<%= render partial: 'settings/tender_workflow_settings', locals: { settings: RedmineAmanatMigration::Configuration.options } %>

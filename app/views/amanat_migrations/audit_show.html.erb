@@ -1,0 +1,11 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<div class="amanat-panel" dir="rtl">
+  <div class="amanat-heading"><p class="amanat-eyebrow">AMĀNĀT · AUDIT REPORT</p>
+    <h2>تقرير ترحيل #<%= @run['id'] %></h2></div>
+  <p>البند الأصلي: <%= link_to "##{@run['source_issue_id']}", issue_path(@run['source_issue_id']) %> · البند الجديد: <%= link_to "##{@run['new_issue_id']}", issue_path(@run['new_issue_id']) %></p>
+  <p>السيناريو: <%= @run['scenario'] %> · تاريخ الترحيل: <%= @run['created_at'] %></p>
+  <div class="amanat-section"><h3>تفاصيل الإدخال والتغيير</h3><pre dir="ltr" style="text-align:left;overflow:auto;max-height:650px"><%= JSON.pretty_generate(@report) %></pre></div>
+  <p><%= link_to 'عودة لسجل الترحيلات', amanat_migration_audit_path %></p>
+</div>

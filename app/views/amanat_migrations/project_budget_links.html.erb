@@ -1,0 +1,122 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<% @page_heading = 'ربط بنود الموازنة مع الأمانات المرحلة'; @page_description = 'مقارنة الموقف المالي للبند الأساسي والموقف المالي للبند المرحّل، ثم عرض الطلبات المرحّلة وغير المرحّلة في جدولين منفصلين.' %>
+<%= render 'project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-linked-page" dir="rtl">
+  <% if @budget_link_groups.empty? %>
+    <section class="amanat-dashboard-card"><p class="amanat-dashboard-empty">لا توجد بنود عمل أصلية مصنّفة موازنة بالحقل #719 = 1434 في هذا المشروع.</p></section>
+  <% end %>
+
+  <% financial_columns = [[:annual_budget, 'المخصص السنوي'], [:observed, 'المرصود'], [:referral, 'الإحالة'], [:paid, 'المسدّد'], [:unpaid, 'غير المسدّد'], [:submitted, 'المرفوع للتسديد'], [:remaining_budget, 'المتبقي'], [:savings, 'الوفر المالي']] %>
+
+  <% @budget_link_groups.each do |group| %>
+    <% migrated_items = group[:items].select { |item| item[:migrated] } %>
+    <% unmigrated_items = group[:items].reject { |item| item[:migrated] } %>
+    <% source_line_present = group[:source_line].to_s.gsub(/[—–\s\/]/, '').present? %>
+    <% source_position_label = [group[:source_type], (group[:source_line] if source_line_present), "موقف ##{group[:source_position].id}"].compact.join(' · ') %>
+    <details class="amanat-dashboard-card amanat-link-group amanat-link-group-collapsible">
+      <summary class="amanat-dashboard-section-head amanat-link-group-summary">
+        <div>
+          <h3><%= h(group[:source_type]) %><% if source_line_present %> · <%= h(group[:source_line]) %><% end %></h3>
+        </div>
+        <span class="amanat-dashboard-count amanat-link-group-count">الإجمالي: <%= group[:counts][:total] %> · الملغى: <%= group[:counts][:canceled] %> · المسدّد كليًا: <%= group[:counts][:fully_paid] %> · المؤهل: <%= group[:counts][:eligible] %> · المرحّل: <%= group[:counts][:migrated] %> · المتبقي: <%= group[:counts][:remaining] %></span>
+      </summary>
+
+      <details class="amanat-link-section amanat-link-collapsible">
+        <summary>1. الموقف المالي للبند الأساسي والبند المرحّل إليه</summary>
+        <% source_financial = group[:source_financial] %>
+        <% destination_pairs = group[:pairs].select { |pair| pair[:target_position] } %>
+        <% destination_financial = financial_columns.to_h do |key, _label|
+             values = destination_pairs.filter_map { |pair| pair[:target_financial]&.[](key) }
+             [key, values.empty? ? nil : values.sum(&:to_f)]
+           end %>
+        <% destination_counts = [:migrated, :companies, :payments].to_h do |key|
+             [key, destination_pairs.sum { |pair| pair[:counts][key].to_i }]
+           end %>
+        <div class="amanat-dashboard-table-wrap">
+          <table class="list amanat-dashboard-table amanat-link-pairs-table">
+            <thead>
+              <tr><th>م</th><th>الطرف</th><th>البند / الموقف المالي</th><% financial_columns.each do |_key, label| %><th><%= label %></th><% end %><th>الموقف الإحصائي</th></tr>
+            </thead>
+            <tbody>
+              <tr class="amanat-link-source-row">
+                <td>1</td><td><strong>البند الأساسي</strong></td>
+                <td><%= link_to source_position_label, issue_path(group[:source_position]) %></td>
+                <% financial_columns.each do |key, _label| %><% value = source_financial[key] %><td class="amanat-number"><%= value.nil? ? '—' : number_with_delimiter(value, delimiter: ',') %></td><% end %>
+                <td>الطلبات: <%= group[:counts][:total] %> · ملغاة: <%= group[:counts][:canceled] %> · مسددة كليًا: <%= group[:counts][:fully_paid] %><br>مؤهلة: <%= group[:counts][:eligible] %> · مرحّلة: <%= group[:counts][:migrated] %> · متبقية: <%= group[:counts][:remaining] %></td>
+              </tr>
+              <tr class="amanat-link-target-row">
+                <td>2</td><td><strong>البند المرحّل إليه</strong></td>
+                <td><% if destination_pairs.any? %><% destination_pairs.each_with_index do |pair, index| %><% item = pair[:items].first %><%= h(item[:target_tracker_name].presence || "Tracker ##{item[:target]&.tracker_id}") %> · <%= h(item[:target_line]) %> · <%= link_to "موقف ##{pair[:target_position].id}", issue_path(pair[:target_position]) %><%= tag.br unless index == destination_pairs.length - 1 %><% end %><% else %>لا يوجد موقف مرحّل إليه بعد<% end %></td>
+                <% financial_columns.each do |key, _label| %><% value = destination_financial[key] %><td class="amanat-number"><%= value.nil? ? '—' : number_with_delimiter(value, delimiter: ',') %></td><% end %>
+                <td><% if destination_pairs.any? %>طلبات مرحّلة: <%= destination_counts[:migrated] %> · شركات مرحّلة: <%= destination_counts[:companies] %> · دفعات مرحّلة: <%= destination_counts[:payments] %><% else %>لا توجد وجهة مرحّلة مسجلة<% end %></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+
+      <% [[:migrated, '2. طلبات الشراء المرحّلة', migrated_items], [:unmigrated, '3. طلبات الشراء غير المرحّلة', unmigrated_items]].each do |key, title, items| %>
+        <details class="amanat-link-section amanat-link-collapsible">
+          <summary><span><%= title %></span><span class="amanat-dashboard-count"><%= items.length %></span></summary>
+          <% if items.empty? %>
+            <p class="amanat-dashboard-empty">لا توجد طلبات ضمن هذا القسم.</p>
+          <% else %>
+            <div class="amanat-dashboard-table-wrap">
+              <table class="list amanat-dashboard-table amanat-link-details-table">
+                <thead>
+                  <tr>
+                    <th rowspan="2">م</th>
+                    <th colspan="3">طلب الشراء الأصلي</th>
+                    <th rowspan="2">الحالة</th>
+                    <th colspan="3">معلومات القرار</th>
+                    <th colspan="5"><%= key == :migrated ? 'مطابقة القيم المالية (قبل الترحيل وبعده)' : 'القيم المالية الحالية' %></th>
+                    <% if key == :migrated %><th colspan="3">بند الأمانات المرحّل</th><% end %>
+                    <th rowspan="2">النتيجة</th>
+                  </tr>
+                  <tr>
+                    <th>ID</th><th>اسم البند (Tracker)</th><th>الموضوع</th>
+                    <th>رقم القرار</th><th>سنة القرار</th><th>صنف القرار</th>
+                    <th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>الوفر المالي</th>
+                    <% if key == :migrated %><th>ID</th><th>اسم البند المرحّل (العام / الفرعي)</th><th>الموضوع</th><% end %>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% items.each_with_index do |item, index| %>
+                    <tr>
+                      <td><%= index + 1 %></td>
+                      <td><%= link_to "##{item[:source].id}", issue_path(item[:source]) %></td>
+                      <td><%= h(item[:source].tracker&.name || "Tracker ##{item[:source].tracker_id}") %></td>
+                      <td class="amanat-link-subject"><%= h(item[:source].subject) %></td>
+                      <td><%= h(item[:source].status&.name) %></td>
+                      <% [:number, :year, :classification].each do |decision_key| %><td><%= h(item[:decision_values][decision_key].presence || '—') %></td><% end %>
+                      <% [:observed, :referral, :paid, :unpaid, :savings].each do |amount_key| %>
+                        <% if key == :migrated %>
+                          <% comparison = item[:financial_differences][amount_key] %>
+                          <% comparison_class = comparison.nil? ? 'is-unavailable' : (comparison[:matches] ? 'is-match' : 'is-mismatch') %>
+                          <td class="amanat-number amanat-financial-diff <%= comparison_class %>"><% if comparison.nil? %>—<% elsif comparison[:matches] %><%= number_with_delimiter(comparison[:before], delimiter: ',') %><% else %>قبل: <%= number_with_delimiter(comparison[:before], delimiter: ',') %><br>بعد: <%= number_with_delimiter(comparison[:after], delimiter: ',') %><% end %></td>
+                        <% else %>
+                          <% amount = item[:financial_values][amount_key] %>
+                          <td class="amanat-number"><%= amount.blank? ? '—' : number_with_delimiter(amount.to_f, delimiter: ',') %></td>
+                        <% end %>
+                      <% end %>
+                      <% if key == :migrated %>
+                        <% if item[:target] %>
+                          <td><%= link_to "##{item[:target].id}", issue_path(item[:target]) %></td>
+                          <td><%= h(item[:target].tracker&.name || item[:target_tracker_name].presence || '—') %> (<%= h(item[:target_line]) %>)</td>
+                          <td class="amanat-link-subject"><%= h(item[:target].subject) %></td>
+                        <% else %>
+                          <td>—</td><td>—</td><td>لم يُرحّل</td>
+                        <% end %>
+                      <% end %>
+                      <td><% if item[:canceled] %>ملغى · غير مؤهل<% elsif item[:fully_paid] %>مسدّد كليًا · غير مؤهل<% elsif item[:migrated] %>تم الترحيل<% else %>مؤهل · لم يُرحّل<% end %></td>
+                    </tr>
+                  <% end %>
+                </tbody>
+              </table>
+            </div>
+          <% end %>
+        </details>
+      <% end %>
+    </details>
+  <% end %>
+</div>

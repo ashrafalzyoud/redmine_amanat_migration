@@ -1,0 +1,53 @@
+# frozen_string_literal: true
+
+RedmineApp::Application.routes.draw do
+  # Project-level Amanat workspace
+  get 'projects/:project_id/amanat_migration/entry',
+      to: 'amanat_migrations#project_entry', as: :project_amanat_entry
+  get 'projects/:project_id/amanat_migration',
+      to: 'amanat_migrations#project_dashboard', as: :project_amanat_migration
+  get 'projects/:project_id/amanat_migration/financial',
+      to: 'amanat_migrations#project_financial', as: :project_amanat_financial
+  get 'projects/:project_id/amanat_migration/financial_alerts',
+      to: 'amanat_migrations#project_financial_alerts', as: :project_amanat_financial_alerts
+  get 'projects/:project_id/amanat_migration/statistics',
+      to: 'amanat_migrations#project_statistics', as: :project_amanat_statistics
+  get 'projects/:project_id/amanat_migration/budget_links',
+      to: 'amanat_migrations#project_budget_links', as: :project_amanat_budget_links
+  get 'projects/:project_id/amanat_migration/annual_reserves',
+      to: 'amanat_migrations#project_annual_reserves', as: :project_amanat_annual_reserves
+  get 'projects/:project_id/amanat_migration/items',
+      to: 'amanat_migrations#project_items', as: :project_amanat_items
+  get 'projects/:project_id/amanat_migration/history',
+      to: 'amanat_migrations#project_history', as: :project_amanat_history
+  get 'projects/:project_id/amanat_migration/positions/:position_id',
+      to: 'amanat_migrations#position_detail', as: :project_amanat_position
+  post 'projects/:project_id/amanat_migration/positions/:position_id/refresh',
+       to: 'amanat_migrations#refresh_position', as: :refresh_project_amanat_position
+  post 'projects/:project_id/amanat_migration/refresh_all',
+       to: 'amanat_migrations#refresh_all_positions', as: :refresh_project_amanat_positions
+  post 'projects/:project_id/amanat_migration/issues/:issue_id/refresh',
+       to: 'amanat_migrations#refresh_work_item', as: :refresh_project_amanat_work_item
+
+  # Amanat migration and audit
+  get 'issues/:issue_id/amanat_migration/destination',
+      to: 'amanat_migrations#select_destination', as: :select_issue_amanat_destination
+  get 'issues/:issue_id/amanat_migration',
+      to: 'amanat_migrations#preview', as: :issue_amanat_migration
+  post 'issues/:issue_id/amanat_migration/preview',
+       to: 'amanat_migrations#preview_selection', as: :preview_selected_issue_amanat_migration
+  post 'issues/:issue_id/amanat_migration',
+       to: 'amanat_migrations#create', as: :create_issue_amanat_migration
+  get 'admin/amanat_migration/runs',
+      to: 'amanat_migrations#audit_index', as: :amanat_migration_audit
+  get 'admin/amanat_migration/runs/:id',
+      to: 'amanat_migrations#audit_show', as: :amanat_migration_audit_run
+  post 'admin/amanat_migration/runs/:id/reverse',
+       to: 'amanat_migrations#reverse', as: :reverse_amanat_migration_run
+
+  # Project-level workflow selection
+  get 'projects/:project_id/my_rules',
+      to: 'my_rules/project_rules#edit', as: :project_my_rules
+  put 'projects/:project_id/my_rules',
+      to: 'my_rules/project_rules#update'
+end

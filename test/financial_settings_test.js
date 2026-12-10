@@ -1,0 +1,17 @@
+'use strict';
+const assert = require('assert');
+const ui = require('../assets/javascripts/amanat_financial_settings.js');
+const fields = Array.from({length: 2000}, (_, i) => [String(i + 1), 'field ' + (i + 1)]);
+let rules = {no_company: {old: {'68': 'zero', '293': 'default'}, new: {'68': 'field:293'}}};
+assert.deepStrictEqual(ui.compact(rules), {no_company: {old: {'68': 'zero'}, new: {'68': 'field:293'}}});
+ui.change(rules, 'mixed', 'new', '68', 'same');
+assert.equal(rules.no_company.old['68'], 'zero');
+assert.equal(rules.mixed.new['68'], 'same');
+ui.change(rules, 'mixed', 'new', '68', 'default');
+assert.equal(rules.mixed.new['68'], undefined);
+assert.equal(ui.page(fields, '', 0).rows.length, 20);
+assert.equal(ui.page(fields, '', 0).count, 100);
+assert.equal(ui.page(fields, '', 99).rows[19][0], '2000');
+assert.equal(ui.page(fields, 'field 2000', 90).rows[0][0], '2000');
+assert.equal(ui.page(fields, 'no match', 0).total, 0);
+console.log('9 financial state/paging checks passed (2000 fields)');

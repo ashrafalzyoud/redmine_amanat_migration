@@ -1,0 +1,18 @@
+<% visible_changes = (changes || {}).reject { |key, _value| key.to_s == 'status_id' } %>
+<% if visible_changes.empty? %>
+  <span class="amanat-preview-no-change">لا توجد تغييرات إضافية على الحقول</span>
+<% else %>
+  <table class="amanat-preview-field-table">
+    <thead><tr><th>الحقل</th><th><%= before_label || 'قبل الترحيل' %></th><th><%= after_label || 'بعد الترحيل' %></th></tr></thead>
+    <tbody>
+      <% visible_changes.each do |field_id, after_value| %>
+        <% before_value = (before || {}).fetch(field_id.to_i, nil) %>
+        <tr>
+          <th><%= migration_preview_field_name(field_id) %></th>
+          <td><%= migration_preview_field_value(field_id, before_value) %></td>
+          <td><strong><%= migration_preview_field_value(field_id, after_value) %></strong></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% end %>

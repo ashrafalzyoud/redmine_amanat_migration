@@ -1,0 +1,17 @@
+<div class="amanat-dashboard amanat-dashboard-v2" dir="rtl">
+<nav class="amanat-dashboard-sections amanat-topbar" aria-label="أقسام موقف مالي الإدارة">
+  <% if User.current.allowed_to?(:view_amanat_migration_dashboard, @project) %>
+    <%= link_to 'لمحة عامة', project_amanat_migration_path(@project), class: (@amanat_section == :overview ? 'is-active' : nil) %>
+    <%= link_to 'الموقف المالي', project_amanat_financial_path(@project), class: (@amanat_section == :financial ? 'is-active' : nil) %>
+    <%= link_to 'تنبيهات الموقف المالي', project_amanat_financial_alerts_path(@project), class: (@amanat_section == :financial_alerts ? 'is-active' : nil) %>
+    <%= link_to 'الإحصاءات', project_amanat_statistics_path(@project), class: (@amanat_section == :statistics ? 'is-active' : nil) %>
+    <%= link_to 'ربط بنود الموازنة مع الأمانات المرحلة', project_amanat_budget_links_path(@project), class: (@amanat_section == :budget_links ? 'is-active' : nil) %>
+    <%= link_to 'المخصص السنوي الإجمالي', project_amanat_annual_reserves_path(@project), class: (@amanat_section == :annual_reserves ? 'is-active' : nil) %>
+  <% end %>
+  <% if User.current.allowed_to?(:perform_amanat_migration, @project) %>
+    <%= link_to 'ترحيل البنود', project_amanat_items_path(@project), class: (%i[items position].include?(@amanat_section) ? 'is-active' : nil) %>
+    <%= link_to 'سجل الترحيلات', project_amanat_history_path(@project), class: (@amanat_section == :history ? 'is-active' : nil) %>
+  <% end %>
+</nav>
+<% if @dashboard_error.present? %><div class="amanat-dashboard-alert is-warning"><%= h(@dashboard_error) %></div><% end %>
+</div>

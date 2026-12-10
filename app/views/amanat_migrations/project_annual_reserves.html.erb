@@ -1,0 +1,13 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<% @page_heading = 'المخصص السنوي الإجمالي' %>
+<%= render 'project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-reserves-page" dir="rtl">
+  <section class="amanat-dashboard-card"><div class="amanat-dashboard-section-head"><span class="amanat-dashboard-count"><%= number_with_delimiter(@annual_reserves.length) %> موقفاً مرتبطاً</span></div>
+    <% if @annual_reserves.empty? %><p class="amanat-dashboard-empty">لا توجد مواقف Tracker 184 في هذا المشروع مرتبطة بأب Tracker 212.</p><% else %>
+      <% field_labels = {budget_class:'تصنيف بند الموازنة', budget_fields:'حقول بنود الموازنة', reserve_year:'سنة المخصص', general_number:'رقم البند العام', sub_number:'رقم البند الفرعي', annual_total:'قيمة المخصص السنوي الإجمالي', observed:'مجموع مرصود طلبات الشراء', remaining:'متبقي من مخصص', referral:'مجموع الإحالات', paid:'مجموع المسدد المالية', submitted:'مجموع المرفوع للتسديد الإدارة', unpaid:'مجموع غير المسدد', savings:'الوفر المالي', purchase_count:'عدد طلبات الشراء', spending_unit:'الوحدة المعنية بالإنفاق', payment_percentage:'نسبة التسديد'} %>
+      <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-annual-reserve-table"><thead><tr><th>م</th><th>ID موقف مالي إدارة</th><th>ID المخصص السنوي</th><% RedmineAmanatMigration::ProjectDashboard::ANNUAL_RESERVE_FIELDS.each_key do |key| %><th><%= field_labels[key] %></th><% end %></tr></thead><tbody>
+        <% @annual_reserves.each_with_index do |row,index| %><% negative=row[:fields].values.any? { |value| value.is_a?(Numeric) && value.negative? }; zero_remaining=row[:fields][:remaining].to_f.zero? %><tr class="<%= negative ? 'has-negative' : (zero_remaining ? 'is-zero-remaining' : '') %>"><td><%= index + 1 %></td><td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td><td><%= link_to "##{row[:parent].id}", issue_path(row[:parent]) %></td><% RedmineAmanatMigration::ProjectDashboard::ANNUAL_RESERVE_FIELDS.each do |key,_field_id| %><td class="amanat-number"><% value=row[:fields][key]; if value.is_a?(Numeric) %><%= key == :payment_percentage ? number_with_precision(value, precision: 2, delimiter: ',') : number_with_delimiter(value, delimiter: ',') %><% else %><%= h(value.presence || '—') %><% end %></td><% end %></tr><% end %>
+      </tbody></table></div>
+    <% end %>
+  </section>
+</div>

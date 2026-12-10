@@ -1,0 +1,108 @@
+Run options: --seed 42841
+
+# Running:
+
+...
+
+Finished in 0.003681s, 815.0854 runs/s, 8422.5490 assertions/s.
+
+3 runs, 31 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 53098
+
+# Running:
+
+..............
+
+Finished in 0.008673s, 1614.2428 runs/s, 4842.7284 assertions/s.
+
+14 runs, 42 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 20519
+
+# Running:
+
+...
+
+Finished in 0.003715s, 807.4788 runs/s, 4306.5534 assertions/s.
+
+3 runs, 16 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 41371
+
+# Running:
+
+...
+
+Finished in 0.003707s, 809.2481 runs/s, 4315.9898 assertions/s.
+
+3 runs, 16 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 7278
+
+# Running:
+
+.....
+
+Finished in 0.187917s, 26.6075 runs/s, 393.7903 assertions/s.
+
+5 runs, 74 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 61155
+
+# Running:
+
+.......
+
+Finished in 0.005878s, 1190.8685 runs/s, 4253.1017 assertions/s.
+
+7 runs, 25 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 16292
+
+# Running:
+
+.........................
+
+Finished in 0.007270s, 3438.9948 runs/s, 6465.3103 assertions/s.
+
+25 runs, 47 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 64887
+
+# Running:
+
+.......
+
+Finished in 0.003458s, 2024.1879 runs/s, 9253.4303 assertions/s.
+
+7 runs, 32 assertions, 0 failures, 0 errors, 0 skips
+Run options: --seed 52298
+
+# Running:
+
+..
+
+Finished in 0.004041s, 494.9073 runs/s, 2969.4437 assertions/s.
+
+2 runs, 12 assertions, 0 failures, 0 errors, 0 skips
+5 placement and direct submission checks passed
+9 financial state/paging checks passed (2000 fields)
+Settings ERB syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK
+Syntax OK

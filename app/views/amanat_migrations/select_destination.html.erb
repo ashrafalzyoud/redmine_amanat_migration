@@ -1,0 +1,37 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<div class="amanat-panel" dir="rtl">
+  <div class="amanat-heading">
+    <p class="amanat-eyebrow">AMĀNĀT · BUDGET LINE</p>
+    <h2>اختيار بند الأمانات وأرقام الموازنة</h2>
+    <p>اختر سجل موقف مالي الإدارة من هذا المشروع. يعرض النظام سجلات Tracker 184 التي يحدد الحقل #448 فيها نوع بند أمانات، ويأخذ منها رقمي البند العام والفرعي. ثم أدخل رقم الالتزام.</p>
+  </div>
+  <section class="amanat-section">
+    <p><strong>المشروع:</strong> <%= @issue.project.name %></p>
+    <p><strong>بند التسديد المستهدف:</strong> #<%= @issue.id %> — <%= @issue.subject %></p>
+    <p>لن يتم تعديل أي بيانات أو إعدادات عامة قبل اختيارك وتنفيذ الترحيل.</p>
+  </section>
+  <% if @selection_error.present? %>
+    <div class="flash error"><%= h @selection_error %></div>
+  <% end %>
+  <%= form_tag preview_selected_issue_amanat_migration_path(@issue), method: :post do %>
+    <div class="amanat-section">
+      <%= label_tag :amanat_budget_line_id, 'سجل موقف مالي الإدارة المطابق', class: 'required' %>
+      <%= select_tag :amanat_budget_line_id,
+            options_for_select([['— اختر سجل الموقف ورقمي البند —', '']] + @budget_line_options.map { |line| ["#{line[:tracker_name]} (Tracker ##{line[:tracker_id]}) — #{line[:subject]} (موقف مالي ##{line[:id]}) | عام: #{line[:general_label]} | فرعي: #{line[:sub_label]}", line[:id]] }, @selected_budget_line_id),
+            required: true, class: 'amanat-destination-select' %>
+      <p class="info">المصدر هو موقف مالي الإدارة #184 في المشروع نفسه. يجب أن تكون قيمة الحقل #448 أحد تراكرات الأمانات المحددة، وتظهر أرقام البند العام والفرعي المسجلة على موقف الإدارة. لن يعدّل النظام سجل الموقف المرجعي.</p>
+    </div>
+    <div class="amanat-section">
+      <%= label_tag :amanat_commitment_number, "رقم الالتزام (الحقل ##{RedmineAmanatMigration::FieldIds[:number_commitment]})", class: 'required' %>
+      <%= text_field_tag :amanat_commitment_number, @commitment_number, required: true,
+            autocomplete: 'off', inputmode: 'numeric', class: 'amanat-destination-select',
+            placeholder: 'اكتب رقم الالتزام' %>
+    </div>
+    <div class="amanat-action-row">
+      <%= submit_tag 'متابعة إلى معاينة الترحيل', class: 'amanat-submit' %>
+      <%= link_to 'إلغاء والعودة إلى البند', issue_path(@issue), class: 'amanat-secondary' %>
+    </div>
+  <% end %>
+</div>

@@ -1,0 +1,42 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<div class="amanat-panel" dir="rtl">
+  <div class="amanat-heading"><p class="amanat-eyebrow">AMĀNĀT · AUDIT CENTER</p><h2>سجل عمليات ترحيل الأمانات</h2>
+  <p>يُفحص سجل العملية عند طلب التراجع للتحقق من سلامة البيانات والتعديلات اللاحقة.</p></div>
+  <%= form_tag amanat_migration_audit_path, method: :get do %>
+    <%= label_tag :issue_id, 'رقم البند الأصلي أو الجديد' %>
+    <%= number_field_tag :issue_id, @audit_issue_id, min: 1 %>
+    <%= submit_tag 'بحث', name: nil %>
+    <%= link_to 'عرض جميع العمليات', amanat_migration_audit_path if @audit_issue_id %>
+  <% end %>
+  <table class="list amanat-table"><thead><tr><th>ID</th><th>البند الأصلي</th><th>البند الجديد</th><th>الحالة</th><th>المستخدم</th><th>التاريخ</th><th>تفاصيل</th><th>تراجع عن الترحيل</th></tr></thead>
+  <tbody><% @runs.each do |run| %><tr>
+    <td><%= run['id'] %></td><td><%= link_to "##{run['source_issue_id']}", issue_path(run['source_issue_id']) %></td>
+    <td><%= link_to "##{run['new_issue_id']}", issue_path(run['new_issue_id']) %></td>
+    <td><%= run['scenario'] %></td><td><%= @audit_users[run['user_id'].to_i]&.name || "##{run['user_id']}" %></td><td><%= format_time(run['created_at']) %></td>
+    <td><%= link_to 'فتح التقرير', amanat_migration_audit_run_path(run['id']) %></td>
+    <td>
+      <% if run['can_reverse'].to_i.positive? %>
+        <%= button_to 'تراجع عن الترحيل', reverse_amanat_migration_run_path(run['id']), method: :post,
+            form: { data: { confirm: 'هل أنت متأكد؟ سيُحذف البند الجديد ونسخه، وتُعاد الشركات والدفعات والقيم الأصلية، بشرط عدم وجود تعديلات لاحقة. لا يمكن التراجع عن التراجع.' } },
+            class: 'button-small', style: 'white-space:nowrap' %>
+      <% else %>
+        <span title='لا توجد لقطة استرجاع كاملة في الترحيلات القديمة'>غير متاح للعملية القديمة</span>
+      <% end %>
+    </td>
+  </tr><% end %></tbody></table>
+  <% if @next_run %>
+    <p><%= link_to 'ترحيلات أقدم', amanat_migration_audit_path(issue_id: @audit_issue_id, before_run: @next_run, before_reversal: params[:before_reversal]) %></p>
+  <% end %>
+  <% if @reversals.any? %>
+    <h3>العمليات التي تم التراجع عنها (أرشيف التدقيق)</h3>
+    <table class="list amanat-table"><thead><tr><th>الترحيل</th><th>البند الأصلي</th><th>البند الملغى</th><th>تم التراجع بواسطة</th><th>التاريخ</th></tr></thead><tbody>
+      <% @reversals.each do |r| %><tr><td><%= r['original_run_id'] %></td><td><%= r['source_issue_id'] %></td><td><%= r['new_issue_id'] %></td><td><%= @audit_users[r['reversed_by_user_id'].to_i]&.name || "##{r['reversed_by_user_id']}" %></td><td><%= format_time(r['reversed_at']) %></td></tr><% end %>
+    </tbody></table>
+  <% end %>
+  <% if @next_reversal %>
+    <p><%= link_to 'عمليات تراجع أقدم', amanat_migration_audit_path(issue_id: @audit_issue_id, before_run: params[:before_run], before_reversal: @next_reversal) %></p>
+  <% end %>
+  <p><%= link_to 'العودة لإعدادات البلجن', plugin_settings_path(:redmine_amanat_migration) %></p>
+</div>

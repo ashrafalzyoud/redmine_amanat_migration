@@ -1,0 +1,83 @@
+# Central registry for IDs used by migrated workflows. Keep IDs as integers.
+trackers:
+  advance_work_item: 159
+  advance_company: 160
+  advance_receipt: 161
+  direct_purchase: 162
+  tender_work_item: 126
+  tender_payment: 128
+  tender_annual_reserve: 212
+  tender_financial_position: 184
+  tender_financial_position_summary: 199
+statuses:
+  # Confirmed workflow statuses for the Amanat migration screens.
+  paid: 33
+  payment_canceled: 53
+  item_migrated: 105
+  item_fully_paid: 8
+  item_canceled: 52
+  company_fully_paid: 28
+  company_terminated: 29
+fields:
+  observed_value: 68
+  paid_amount: 292
+  unpaid_amount: 293
+  referral_value: 294
+  referral_remaining: 295
+  submitted_amount: 239
+  tender_tracker_type: 448
+  tender_budget_key: 541
+  tender_annual_bucket: 563
+  trust_annual_bucket: 564
+  trust_budget_reserve: 536
+  trust_budget_subnumber: 537
+  responsible_department_group_project: 602
+  reserve_amount: 454
+  remaining_budget: 468
+  advance_value: 569
+  advance_receipt_enabled: 600
+  advance_receipt_amount: 582
+  advance_referral_balance: 294
+  # Amanat project workspace (dashboard / budget links / annual reserve screens)
+  annual_reserve_total: 566
+  budget_work_item_class: 719
+  amanat_type: 448
+  amanat_budget_key: 541
+  general_number: 536
+  sub_number: 537
+values:
+  budget_work_item_class: '1434'
+dashboard_summary_fields:
+  observed: 456
+  referral: 458
+  paid: 459
+  unpaid: 460
+  savings: 465
+  submitted: 488
+dashboard_overview_fields:
+  annual_budget: 454
+  remaining_budget: 468
+  purchase_count: 466
+  canceled_count: 586
+  net_purchase_count: 707
+  transferred_count: 708
+  referred_count: 529
+  in_progress_count: 709
+  not_transferred_count: 706
+annual_reserve_fields:
+  budget_class: 539
+  budget_fields: 447
+  reserve_year: 562
+  general_number: 536
+  sub_number: 537
+  annual_total: 566
+  observed: 456
+  remaining: 468
+  referral: 458
+  paid: 459
+  submitted: 488
+  unpaid: 460
+  savings: 465
+  purchase_count: 466
+  spending_unit: 467
+  payment_percentage: 461

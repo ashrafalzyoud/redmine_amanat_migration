@@ -1,0 +1,158 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<% position = @detail[:position] %>
+<%= render 'project_header' %>
+<div class="amanat-workspace amanat-position-page" dir="rtl">
+  <nav class="amanat-position-toolbar" aria-label="التنقل">
+    <%= link_to project_amanat_items_path(@project), class: 'amanat-position-back' do %><span aria-hidden="true">↩</span><span>العودة إلى ترحيل الأمانات</span><% end %>
+    <span class="amanat-position-project"><%= h(@project.name) %></span>
+  </nav>
+
+  <header class="amanat-workspace-hero">
+    <div class="amanat-hero-copy">
+      <span class="amanat-workspace-kicker">ترحيل نهاية السنة المالية · <%= h(@project.name) %></span>
+      <h2>موقف مالي الإدارة #<%= position.id %></h2>
+      <p>نوع البند: <strong><%= h(@detail[:tracker]&.name || 'نوع بند غير محدد') %></strong></p>
+    </div>
+    <% if User.current.allowed_to?(:perform_amanat_migration, @project) && User.current.allowed_to?(:edit_issues, @project) %>
+      <%= button_to 'إعادة احتساب ملخص الموقف', refresh_project_amanat_position_path(@project, position, target_position_id: @selected_target_position_id, target_tracker_id: @selected_target_tracker_id), method: :post, class: 'amanat-dashboard-primary-button', data: { confirm: 'سيعاد احتساب ملخص هذا الموقف المالي. هل تريد المتابعة؟' } %>
+    <% end %>
+  </header>
+
+  <% if @dashboard_error.present? %><div class="amanat-dashboard-alert is-warning"><%= h(@dashboard_error) %></div><% end %>
+
+  <section class="amanat-workspace-card">
+    <div class="amanat-workspace-section-title"><span class="amanat-step">١</span><div><h3>القيم المالية للموقف</h3><p>المخصص السنوي والمرصود والإحالات والمدفوعات والمتبقي.</p></div></div>
+    <div class="amanat-finance-grid">
+      <% {annual_budget: ['المخصص السنوي','▣'], observed: ['المرصود','◈'], referral: ['الإحالة','↗'], paid: ['المسدّد','✓'], unpaid: ['غير المسدّد','…'], submitted: ['المرفوع للتسديد','↑'], savings: ['الوفر المالي','＋'], remaining_budget: ['المتبقي من المخصص','↘']}.each do |role, (label, icon)| %>
+        <% value = @detail[:overview_values][role] || @detail[:totals][role] %>
+        <div class="amanat-finance-tile"><span class="amanat-finance-icon"><%= icon %></span><span class="amanat-finance-label"><%= label %></span><strong><%= number_with_delimiter(value, delimiter: ',') %></strong><small>دينار</small></div>
+      <% end %>
+    </div>
+  </section>
+
+  <section class="amanat-workspace-card">
+    <div class="amanat-workspace-section-title"><span class="amanat-step">٢</span><div><h3>الإحصاءات</h3><p>أعداد طلبات الشراء وحالتها المسجلة لهذا الموقف.</p></div></div>
+    <div class="amanat-position-statistics-grid">
+      <% {purchase_count: 'إجمالي طلبات الشراء', canceled_count: 'الطلبات الملغاة', net_purchase_count: 'بعد استبعاد الملغاة', transferred_count: 'محول للإجراء لدى المشتريات', referred_count: 'طلبات الشراء المحالة', in_progress_count: 'قيد الإجراء لدى المشتريات', not_transferred_count: 'غير محول للمشتريات'}.each do |role, label| %>
+        <div class="amanat-position-stat"><span><%= label %></span><strong><%= number_with_delimiter(@detail[:overview_values][role]) %></strong></div>
+      <% end %>
+    </div>
+  </section>
+
+  <section class="amanat-workspace-card">
+    <div class="amanat-workspace-section-title"><span class="amanat-step">٣</span><div><h3>اختيار بند الأمانات المرحّل</h3><p>اختر نوع بند الأمانات ثم رقم البند العام والفرعي المطابق.</p></div></div>
+    <%= form_with url: project_amanat_position_path(@project, position, anchor: 'work-items-table'), method: :get, local: true, class: 'amanat-target-picker' do %>
+      <div class="amanat-picker-field">
+        <%= label_tag :target_tracker_id, 'نوع بند الأمانات المرحّل' %>
+        <%= select_tag :target_tracker_id,
+              options_for_select([['اختر نوع الأمانات', '']] + @target_tracker_options.map { |tracker| [tracker.name, tracker.id] }, @selected_target_tracker_id),
+              class: 'amanat-dashboard-select', required: true %>
+      </div>
+      <div class="amanat-picker-field">
+        <%= label_tag :target_position_id, 'سجل موقف مالي الإدارة المطابق' %>
+        <%= select_tag :target_position_id,
+              options_for_select([['اختر النوع أولاً لعرض أرقام البنود المتاحة', '']] + @target_position_options.map { |o| ["#{o[:general_label]} / #{o[:sub_label]}", o[:id]] }, @selected_target_position_id),
+              class: 'amanat-dashboard-select', disabled: @selected_target_tracker_id.blank? || @target_position_options.empty? %>
+      </div>
+      <%= submit_tag(@selected_target_tracker_id.present? ? 'اعتماد البند وعرض الجدول' : 'عرض أرقام هذا النوع', class: 'amanat-dashboard-primary-button') %>
+    <% end %>
+    <% if @selected_target_tracker_id.present? && @target_position_options.empty? %>
+      <div class="amanat-picker-empty">لا يوجد موقف مالي 184 في هذا المشروع مربوط بنوع الأمانات المختار. تحقق من قيمة الحقل 448 في مواقف 184.</div>
+    <% end %>
+    <% if @selected_target_position %>
+      <div class="amanat-target-confirmation">
+        <span class="amanat-confirm-check">✓</span><div><small>رقم البند العام / الفرعي</small><strong><%= h(@selected_target_position[:general_label]) %> / <%= h(@selected_target_position[:sub_label]) %></strong></div>
+      </div>
+    <% end %>
+  </section>
+
+  <section id="work-items-table" class="amanat-workspace-card amanat-work-items-section">
+    <div class="amanat-workspace-section-title amanat-items-title">
+      <span class="amanat-step">٤</span><div><h3>بنود العمل التابعة للموقف</h3><p>أدخل رقم الالتزام لكل بند، ثم راجع المعاينة قبل اعتماد الترحيل.</p></div>
+      <span class="amanat-dashboard-count"><%= @detail[:counts][:items] %> بند · <%= @detail[:counts][:migrated] %> تم ترحيله</span>
+    </div>
+    <div class="amanat-progress-summary"><span>جاهز للترحيل <b><%= @detail[:counts][:remaining] %></b></span><span>مسدد كلياً <b><%= @detail[:counts][:fully_paid] %></b></span><span>ملغى <b><%= @detail[:counts][:canceled] %></b></span><span>تم ترحيله <b><%= @detail[:counts][:migrated] %></b></span></div>
+    <% if @detail[:items].empty? %>
+      <div class="amanat-empty-state"><strong>لا توجد بنود موازنة قابلة للترحيل</strong><span>يجب أن يطابق البند نوع الموقف ورقم الموازنة ويحمل #719 = 1434، وألا تكون حالته مرحّل أمانات أو مسدد كلياً أو ملغى.</span></div>
+    <% else %>
+      <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-work-table amanat-migration-table">
+        <thead><tr><th>البند الأصلي</th><th>بند الأمانات المرحّل (العام / الفرعي)</th><th>رقم الالتزام</th><th>تم الترحيل؟</th><th>حالة البند</th><th>الإجراء</th></tr></thead>
+        <tbody><% @detail[:items].each do |row| %>
+          <% item = row[:issue] %>
+          <tr>
+            <td class="amanat-source-cell"><%= link_to item.subject, issue_path(item) %><small>البند الأصلي #<%= item.id %></small>
+              <% if row[:companies].any? %><details class="amanat-descendants"><summary><%= row[:companies_count] %> شركة · <%= row[:payments_count] %> دفعة · عرض التفاصيل</summary>
+                <% row[:companies].each do |company| %><div class="amanat-descendant-node"><div><%= link_to "شركة ##{company[:issue].id}", issue_path(company[:issue]) %>
+                  <% if User.current.allowed_to?(:perform_amanat_migration, @project) && User.current.allowed_to?(:edit_issues, @project) %><%= button_to 'تحديث الشركة', refresh_project_amanat_work_item_path(@project, position_id: position.id, issue_id: company[:issue].id, target_position_id: @selected_target_position_id, target_tracker_id: @selected_target_tracker_id), method: :post, class: 'amanat-table-button' %><% end %></div>
+                  <% if company[:payments].any? %><ul><% company[:payments].each do |payment| %><li><%= link_to "دفعة ##{payment.id}", issue_path(payment) %>
+                    <% if User.current.allowed_to?(:perform_amanat_migration, @project) && User.current.allowed_to?(:edit_issues, @project) %><%= button_to 'تحديث الدفعة', refresh_project_amanat_work_item_path(@project, position_id: position.id, issue_id: payment.id, target_position_id: @selected_target_position_id, target_tracker_id: @selected_target_tracker_id), method: :post, class: 'amanat-table-button' %><% end %></li><% end %></ul><% end %>
+                </div><% end %></details><% end %>
+            </td>
+            <td class="amanat-destination-cell">
+              <% if row[:migrated_issue] %>
+                <%= link_to "#{row[:migrated_issue].tracker.name} (#{row[:migrated_general_number]} / #{row[:migrated_sub_number]})", issue_path(row[:migrated_issue]) %>
+                <small>بند مرحّل #<%= row[:migrated_issue].id %></small>
+                <% if User.current.allowed_to?(:perform_amanat_migration, @project) && User.current.allowed_to?(:edit_issues, @project) %>
+                  <%= button_to 'تحديث البند المرحّل', refresh_project_amanat_work_item_path(@project, position_id: position.id, issue_id: row[:migrated_issue].id, target_position_id: @selected_target_position_id, target_tracker_id: @selected_target_tracker_id), method: :post, class: 'amanat-table-button amanat-migrated-item-refresh' %>
+                <% end %>
+                <details class="amanat-descendants amanat-migrated-item-details">
+                  <summary>عرض تفاصيل البند المرحّل</summary>
+                  <dl>
+                    <dt>الموضوع</dt><dd><%= h(row[:migrated_issue].subject) %></dd>
+                    <dt>رقم البند العام / الفرعي</dt><dd><%= h(row[:migrated_general_number].presence || '—') %> / <%= h(row[:migrated_sub_number].presence || '—') %></dd>
+                    <dt>رقم الالتزام</dt><dd><%= h(row[:migrated_commitment].presence || '—') %></dd>
+                    <dt>الحالة</dt><dd><%= h(row[:migrated_issue].status&.name || '—') %></dd>
+                    <dt>تاريخ الترحيل</dt><dd><%= format_time(row[:migrated_at]) %></dd>
+                  </dl>
+                </details>
+              <% elsif row[:state] == :migrated %><span class="amanat-muted">مرحل أمانات سابقاً</span>
+              <% elsif %i[fully_paid canceled].include?(row[:state]) %><span class="amanat-muted">مستبعد من الترحيل</span>
+              <% elsif row[:migrated_issue_id] %>بند مرحّل ##<%= row[:migrated_issue_id] %>
+              <% elsif @selected_target_position %><strong><%= h(@selected_target_position[:tracker_name]) %> (<%= h(@selected_target_position[:general_label]) %> / <%= h(@selected_target_position[:sub_label]) %>)</strong>
+              <% else %><span class="amanat-muted">اختر الوجهة أعلاه</span><% end %>
+              <% if row[:migrated_issue] && row[:migrated_companies].any? %>
+                <details class="amanat-descendants"><summary><%= row[:migrated_companies].length %> شركة · <%= row[:migrated_companies].sum { |company| company[:payments].length } %> دفعة · عرض التفاصيل</summary>
+                  <% row[:migrated_companies].each do |company| %><div class="amanat-descendant-node"><div><%= link_to "شركة ##{company[:issue].id}", issue_path(company[:issue]) %>
+                    <% if User.current.allowed_to?(:perform_amanat_migration, @project) && User.current.allowed_to?(:edit_issues, @project) %><%= button_to 'تحديث الشركة', refresh_project_amanat_work_item_path(@project, position_id: position.id, issue_id: company[:issue].id, target_position_id: @selected_target_position_id, target_tracker_id: @selected_target_tracker_id), method: :post, class: 'amanat-table-button' %><% end %></div>
+                    <% if company[:payments].any? %><ul><% company[:payments].each do |payment| %><li><%= link_to "دفعة ##{payment.id}", issue_path(payment) %>
+                      <% if User.current.allowed_to?(:perform_amanat_migration, @project) && User.current.allowed_to?(:edit_issues, @project) %><%= button_to 'تحديث الدفعة', refresh_project_amanat_work_item_path(@project, position_id: position.id, issue_id: payment.id, target_position_id: @selected_target_position_id, target_tracker_id: @selected_target_tracker_id), method: :post, class: 'amanat-table-button' %><% end %></li><% end %></ul><% end %>
+                  </div><% end %>
+                </details>
+              <% end %>
+            </td>
+            <td><% if row[:state] == :migrated %><%= row[:migrated_commitment].presence || '—' %>
+              <% elsif row[:state] == :remaining && @selected_target_position && User.current.allowed_to?(:perform_amanat_migration, @project) %>
+                <%= text_field_tag :amanat_commitment_number, '', required: true, form: "amanat-migrate-#{item.id}", class: 'amanat-commitment-input', placeholder: 'أدخل رقم الالتزام', aria: { label: "رقم الالتزام للبند ##{item.id}" } %>
+              <% else %><span class="amanat-muted">يظهر بعد تحديد الوجهة</span><% end %></td>
+            <td><span class="amanat-pill <%= row[:state] == :migrated ? 'is-done' : 'is-pending' %>"><%= row[:state] == :migrated ? 'نعم' : 'لا' %></span></td>
+            <td><span class="amanat-pill <%= row[:state] == :migrated ? 'is-done' : (%i[fully_paid canceled].include?(row[:state]) ? 'is-paid' : 'is-pending') %>"><%= {migrated: 'تم الترحيل', fully_paid: 'مسدد كلياً', canceled: 'ملغى · غير مؤهل', remaining: 'جاهز للمراجعة'}[row[:state]] %></span></td>
+            <td class="amanat-row-action-cell">
+              <% if row[:state] == :migrated && row[:migrated_issue_id] %><%= link_to 'فتح البند المرحّل ↗', issue_path(row[:migrated_issue_id]), class: 'amanat-dashboard-link' %>
+              <% elsif row[:state] == :migrated %><span class="amanat-muted">مستبعد: مرحل أمانات</span>
+              <% elsif %i[fully_paid canceled].include?(row[:state]) %><span class="amanat-muted">مستبعد من الترحيل</span>
+              <% elsif @selected_target_position && User.current.allowed_to?(:perform_amanat_migration, @project) %>
+                <%= form_tag preview_selected_issue_amanat_migration_path(item), method: :post, id: "amanat-migrate-#{item.id}", class: 'amanat-inline-migration-form' do %>
+                  <%= hidden_field_tag :amanat_budget_line_id, @selected_target_position[:id] %>
+                  <%= hidden_field_tag :dashboard_position_id, position.id %>
+                  <%= hidden_field_tag :dashboard_target_position_id, @selected_target_position[:id] %>
+                  <%= hidden_field_tag :dashboard_target_tracker_id, @selected_target_tracker_id %>
+                  <%= submit_tag 'معاينة الترحيل', class: 'amanat-table-button' %>
+                <% end %>
+              <% else %><span class="amanat-muted">حدّد بند الأمانات أولاً</span><% end %>
+            </td>
+          </tr>
+        <% end %></tbody>
+      </table></div>
+    <% end %>
+  </section>
+
+  <section class="amanat-workspace-card amanat-latest-inline">
+    <div class="amanat-workspace-section-title"><span class="amanat-step">٥</span><div><h3>سجل آخر عمليات الترحيل</h3><p>آخر عمليات مرتبطة ببنود هذا الموقف المالي.</p></div></div>
+    <% migrated_rows = @detail[:items].select { |r| r[:migrated_at] } %>
+    <% if migrated_rows.empty? %><div class="amanat-empty-state compact"><span>لا توجد عمليات ترحيل مسجلة لهذا الموقف بعد.</span></div>
+    <% else %><ul><% migrated_rows.sort_by { |r| r[:migrated_at].to_s }.reverse.first(8).each do |row| %><li><span><%= format_time(row[:migrated_at]) %></span> <%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %> ← <%= row[:migrated_issue_id] ? "##{row[:migrated_issue_id]}" : 'تم الترحيل' %></li><% end %></ul><% end %>
+    <%= link_to 'عرض سجل الترحيل الكامل', amanat_migration_audit_path, class: 'amanat-dashboard-link' if User.current.admin? %>
+  </section>
+</div>

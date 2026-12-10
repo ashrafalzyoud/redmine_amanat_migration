@@ -1,0 +1,21 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<% @page_heading = 'معلومات الموقف المالي'; @page_description = 'القيم المالية المسجلة في كل موقف مالي إدارة Tracker 184.' %>
+<%= render 'project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page" dir="rtl">
+  <section class="amanat-dashboard-card">
+    <div class="amanat-dashboard-section-head"><div><h3>تفاصيل القيم المالية</h3><p>معرّف الموقف فقط، واسم نوع البند مع رقم البند العام والفرعي في الخانة نفسها.</p></div></div>
+    <% if @positions.empty? %><p class="amanat-dashboard-empty">لا توجد مواقف مالية إدارة ظاهرة في هذا المشروع.</p>
+    <% else %><div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-financial-detail-table">
+      <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th></tr></thead>
+      <tbody><% @positions.each_with_index do |row,index| %><% financial_values = [row[:overview_values][:annual_budget], row[:totals][:observed], row[:totals][:referral], row[:totals][:paid], row[:totals][:unpaid], row[:totals][:submitted], row[:overview_values][:remaining_budget], row[:totals][:savings]] %><% row_state = financial_values.any? { |value| value.to_f.negative? } ? 'has-negative' : (row[:overview_values][:remaining_budget].to_f.zero? ? 'is-zero-remaining' : '') %><tr class="<%= row_state %>">
+        <td><%= index + 1 %></td>
+        <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
+        <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if RedmineMyRules::Configuration.tender_tracker_ids(:trust).include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
+        <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:annual_budget], delimiter: ',') %></td>
+        <% %i[observed referral paid unpaid submitted].each do |role| %><td class="amanat-number"><%= number_with_delimiter(row[:totals][role], delimiter: ',') %></td><% end %>
+        <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:remaining_budget], delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(row[:totals][:savings], delimiter: ',') %></td>
+      </tr><% end %></tbody>
+    </table></div><% end %>
+  </section>
+</div>

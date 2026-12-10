@@ -1,0 +1,19 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<div class="amanat-panel" dir="rtl">
+  <div class="amanat-heading">
+    <h2>راجع إعدادات ترحيل الأمانات</h2>
+    <p>لم تتغير أي قيمة أو حالة أو أب لأي Issue. إعدادات الترحيل تحتاج إلى استكمال قبل عرض المعاينة.</p>
+  </div>
+  <section class="amanat-section">
+    <h3>المطلوب</h3>
+    <p><%= @configuration_problem %></p>
+    <% if User.current.admin? %>
+      <%= link_to 'فتح إعدادات البلجن', plugin_settings_path(:redmine_amanat_migration), class: 'button' %>
+    <% else %>
+      <p>أرسل سبب الإيقاف أعلاه إلى مسؤول Redmine ليصحح الإعدادات.</p>
+    <% end %>
+    <%= link_to 'الرجوع لبند العمل', issue_path(@issue), class: 'button' %>
+  </section>
+</div>

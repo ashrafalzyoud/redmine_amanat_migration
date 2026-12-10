@@ -1,0 +1,50 @@
+<h2>شروط سير العمل: <%= h @project.name %></h2>
+
+<p class="info">إصدار البلجن: <strong><%= h RedmineMyRules::BUILD_VERSION %></strong></p>
+<p>اختر شروط العمل التي تريدها من الأقسام الأربعة. القواعد المحددة افتراضياً هي التي كانت مختارة في إعدادات العطاءات الحالية، ويمكنك تعديلها لكل مشروع.</p>
+<p>يجب تفعيل وحدة المشروع المطابقة للقسم من إعدادات المشروع ← الوحدات. تبقى اختيارات كل مشروع مستقلة بعد حفظها.</p>
+
+<%= form_tag project_my_rules_path(@project), method: :put do %>
+  <% if @project.module_enabled?('tenders') %>
+  <fieldset class="box">
+    <legend>الإدارة المعنية تلقائياً</legend>
+    <p>في الحالات <code>4, 5, 56, 54, 43, 26, 31, 18, 19, 20, 21, 22</code> يعتمد التوجيه على قيمة الحقل 12 كما في السكربت: <code>25→59</code>، <code>26→60</code>، <code>24→58</code>، <code>23→57</code>، <code>539→236</code>. لا يحتاج هذا المسار إلى إعداد User ID في هذه الصفحة.</p>
+    <p>أما حالات المحال إليه المحددة في قاعدة سير العمل فتقرأ Group ID من Project Custom Field رقم 602 (Integer). يجب تفعيل إسناد البنود إلى المجموعات في إعدادات Redmine وإضافة المجموعة للمشروع بدور يسمح بالإسناد.</p>
+  </fieldset>
+  <% end %>
+
+  <% ['tenders', 'advances', 'direct_purchase', 'shared'].each do |topic| %>
+    <% workflows = @grouped_workflows[topic] || [] %>
+    <% next if workflows.empty? %>
+
+    <fieldset class="box" data-rule-topic="<%= topic %>">
+      <legend><%= h @topic_labels.fetch(topic) %></legend>
+      <label class="block">
+        <%= check_box_tag "enable_topic_#{topic}", '1', workflows.reject { |workflow| workflow.fetch('observable') == 'contact' }.all? { |workflow| @selected_keys.include?(workflow.fetch('key')) }, class: 'rule-topic-toggle' %>
+        تفعيل جميع شروط هذه المجموعة
+      </label>
+      <hr />
+      <% workflows.sort_by { |workflow| [workflow.fetch('position'), workflow.fetch('sequence')] }.each do |workflow| %>
+        <% next if workflow.fetch('observable') == 'contact' %>
+        <label class="block">
+          <%= check_box_tag 'workflow_keys[]', workflow.fetch('key'), @selected_keys.include?(workflow.fetch('key')), class: 'workflow-rule-checkbox' %>
+          <%= h workflow.fetch('name') %>
+          <span class="description">#<%= workflow.fetch('position') %> · <%= h workflow.fetch('observable') %></span>
+        </label>
+      <% end %>
+    </fieldset>
+  <% end %>
+
+  <%= submit_tag l(:button_save), class: 'button-positive' %>
+<% end %>
+
+<%= javascript_tag do %>
+  document.querySelectorAll('.rule-topic-toggle').forEach(function (toggle) {
+    toggle.addEventListener('change', function () {
+      var group = toggle.closest('[data-rule-topic]');
+      group.querySelectorAll('.workflow-rule-checkbox').forEach(function (checkbox) {
+        checkbox.checked = toggle.checked;
+      });
+    });
+  });
+<% end %>

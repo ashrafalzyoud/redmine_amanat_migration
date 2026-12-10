@@ -1,0 +1,11 @@
+<% cfg = RedmineAmanatMigration::Configuration.options %>
+<% if RedmineAmanatMigration::Configuration.eligible_item?(issue, cfg) && issue.visible? && RedmineAmanatMigration::Configuration.role_allowed?(User.current, issue.project, cfg) %>
+  <%# A genuine POST form with CSRF token. JavaScript only moves the form to the original toolbar. %>
+  <span id="amanat-action-source" hidden>
+    <%= form_tag create_issue_amanat_migration_path(issue), method: :post, id: 'amanat-migration-form' do %>
+      <%= button_tag 'نسخ لغايات الترحيل', type: 'submit', id: 'amanat-migration-action', class: 'icon icon-copy amanat-toolbar-link' %>
+    <% end %>
+  </span>
+  <%= javascript_include_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>

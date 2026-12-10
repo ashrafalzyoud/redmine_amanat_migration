@@ -1,0 +1,45 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<% @page_heading = 'تنبيهات الموقف المالي' %>
+<%= render 'project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page amanat-financial-alerts-page" dir="rtl">
+  <% alert_rows = @positions.map do |row|
+       remaining = (row[:overview_values][:annual_budget].to_f - row[:totals][:observed].to_f).round(3)
+       savings = (row[:totals][:observed].to_f - row[:totals][:referral].to_f).round(3)
+       row.merge(alert_remaining: remaining, alert_savings: savings)
+     end
+     negative_remaining_rows = alert_rows.select { |row| row[:alert_remaining].negative? }
+     negative_savings_rows = alert_rows.select { |row| row[:alert_savings].negative? }
+     trust_tracker_ids = RedmineMyRules::Configuration.tender_tracker_ids(:trust) %>
+
+  <% [
+       { title: 'مواقف المتبقي السالب', description: 'المتبقي محسوب من المخصص السنوي (454) ناقص المرصود (456).', rows: negative_remaining_rows },
+       { title: 'مواقف الوفر المالي السالب', description: 'الوفر محسوب من المرصود (456) ناقص الإحالة (458).', rows: negative_savings_rows }
+     ].each do |alert| %>
+    <section class="amanat-dashboard-card amanat-financial-alert-card">
+      <div class="amanat-dashboard-section-head">
+        <div><h3><%= alert[:title] %></h3><p><%= alert[:description] %></p></div>
+        <span class="amanat-dashboard-count"><%= number_with_delimiter(alert[:rows].length) %> موقفاً</span>
+      </div>
+      <% if alert[:rows].empty? %>
+        <p class="amanat-dashboard-empty">لا توجد مواقف بقيمة سالبة في هذا الجدول.</p>
+      <% else %>
+        <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-financial-detail-table amanat-financial-alert-table">
+          <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th></tr></thead>
+          <tbody>
+            <% alert[:rows].each_with_index do |row, index| %>
+              <tr class="has-negative">
+                <td><%= index + 1 %></td>
+                <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
+                <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if trust_tracker_ids.include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
+                <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:annual_budget], delimiter: ',') %></td>
+                <% %i[observed referral paid unpaid submitted].each do |role| %><td class="amanat-number"><%= number_with_delimiter(row[:totals][role], delimiter: ',') %></td><% end %>
+                <td class="amanat-number"><%= number_with_delimiter(row[:alert_remaining], delimiter: ',') %></td>
+                <td class="amanat-number"><%= number_with_delimiter(row[:alert_savings], delimiter: ',') %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table></div>
+      <% end %>
+    </section>
+  <% end %>
+</div>
