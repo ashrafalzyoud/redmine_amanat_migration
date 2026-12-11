@@ -78,6 +78,13 @@ def install_mysql_test_tables!
   connection.define_singleton_method(:data_source_exists?) do |table_name|
     HARNESS_TABLES.include?(table_name.to_s) || original_exists.call(table_name)
   end
+
+  # information_schema does not list TEMPORARY tables either, so the primary key
+  # lookup used by verify_extra_tables! would return nothing for them.
+  original_primary_key = connection.method(:primary_key)
+  connection.define_singleton_method(:primary_key) do |table_name|
+    HARNESS_TABLES.include?(table_name.to_s) ? 'id' : original_primary_key.call(table_name)
+  end
 end
 
 install_mysql_test_tables!
