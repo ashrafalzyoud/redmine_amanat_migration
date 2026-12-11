@@ -4,6 +4,7 @@ require 'digest'
 require 'securerandom'
 require 'fileutils'
 require 'time'
+require_relative 'decimal_value'
 require_relative 'reversal'
 require_relative 'save_feedback'
 
@@ -520,13 +521,13 @@ module RedmineAmanatMigration
 
       annual_budget_field_id = fields.id(:fields, :reserve_amount)
       annual_budget = position.custom_field_value(annual_budget_field_id).to_s.strip
-      unless Float(annual_budget, exception: false)&.positive?
+      unless DecimalValue.positive?(annual_budget)
         raise ConfigurationError, "لا يمكن الترحيل: موقف مالي الإدارة ##{position.id} لا يحتوي مخصصاً سنوياً موجباً في الحقل ##{annual_budget_field_id}؛ أضف المخصص ثم أعد المعاينة"
       end
 
       remaining_field_id = fields.id(:fields, :remaining_budget)
       remaining = position.custom_field_value(remaining_field_id).to_s.strip
-      if Float(remaining, exception: false)&.negative?
+      if DecimalValue.negative?(remaining)
         raise ConfigurationError, "لا يمكن الترحيل: المتبقي في موقف الإدارة ##{position.id} سالب (الحقل ##{remaining_field_id}). راجع المخصص والمرصود قبل الترحيل"
       end
 
@@ -546,7 +547,7 @@ module RedmineAmanatMigration
 
       total_field_id = fields.id(:fields, :annual_reserve_total)
       reserve_total = reserve.custom_field_value(total_field_id).to_s.strip
-      unless Float(reserve_total, exception: false)&.positive?
+      unless DecimalValue.positive?(reserve_total)
         raise ConfigurationError, "المخصص السنوي ##{reserve.id} لا يحتوي قيمة موجبة في الحقل ##{total_field_id}؛ لا يمكن الترحيل قبل استكمال بيانات المخصص"
       end
       @annual_reserve_id = reserve.id
