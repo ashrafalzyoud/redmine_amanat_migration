@@ -5,7 +5,7 @@
 <%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %><%= submit_tag 'عرض' %>
 <% end %>
 <p>عدد المواقف: <%= number_with_delimiter(@count) %></p>
-<table class="list"><thead><tr><th>الموقف</th><th>المخصص (454)</th><th>المجموع (66)</th><th>المتبقي (67)</th><th>التراكر (448)</th><th>المفتاح (541)</th><th>محاكاة</th></tr></thead><tbody>
+<table class="list"><thead><tr><th>الموقف</th><th>المخصص (454)</th><th>المرصود (456)</th><th>المتبقي (468)</th><th>التراكر (448)</th><th>المفتاح (541)</th><th>محاكاة</th></tr></thead><tbody>
 <% @rows.each do |issue| %><tr><td><%= link_to_issue issue %></td><% @field_ids.each do |id| %><td><%= @values.fetch(issue.id, {}).fetch(id, nil)&.value.presence || '—' %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, page: @page, position_id: issue.id) %></td></tr><% end %>
 </tbody></table>
 <%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, page: @page - 1) if @page > 1 %>

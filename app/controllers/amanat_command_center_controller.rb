@@ -14,14 +14,14 @@ class AmanatCommandCenterController < ApplicationController
     @rows = scope.order(:id).offset((@page - 1) * 50).limit(51).to_a
     @next_page = @rows.size > 50
     @rows = @rows.first(50)
-    @field_ids = [454, 66, 67, 448, 541]
+    @field_ids = [454, 456, 468, 448, 541]
     @values = CustomValue.where(customized_type: 'Issue', customized_id: @rows.map(&:id), custom_field_id: @field_ids)
                          .order(:id).group_by(&:customized_id).transform_values { |rows| rows.index_by(&:custom_field_id) }
     @position = @rows.find { |issue| issue.id == params[:position_id].to_i }
     raw = params[:amount].to_s
     @amount = BigDecimal(raw) if raw.match?(/\A\d{1,15}(\.\d{1,3})?\z/)
     if @position && @amount
-      remaining = @values.fetch(@position.id, {}).fetch(67, nil)&.value.to_s
+      remaining = @values.fetch(@position.id, {}).fetch(468, nil)&.value.to_s
       @after = BigDecimal(remaining) - @amount if remaining.match?(/\A-?\d+(\.\d+)?\z/)
     end
   end
