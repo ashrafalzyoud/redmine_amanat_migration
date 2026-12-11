@@ -82,7 +82,7 @@ module RedmineMyRules
           end
         end
 
-        selective_roles = issue.instance_variable_get(Services::FinancialDelta::IVAR) && missing_rollups.empty? ? Services::FinancialDelta::ROLES : nil
+        selective_roles = issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment) && issue.instance_variable_get(Services::FinancialDelta::IVAR) && missing_rollups.empty? ? Services::FinancialDelta::PAYMENT_ROLES : nil
         tender_rollup_result = Rules::Rollups::FinancialRollups.refresh_tender_observed_for_issue(settlement_item, roles: selective_roles)
         log(:debug, "tender_rollup source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} result=#{tender_rollup_result.inspect}")
         if tender_rollup_result[:status] == :updated

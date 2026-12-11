@@ -40,7 +40,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'
   author 'Nader Al-Smadi, Hussien Daradkeh & Ashraf Alzyoud'
   description 'Unified Amanat migration and project-selectable workflow rules.'
-  version '0.14.0.beta3'
+  version '0.14.0.beta4'
   requires_redmine version_or_higher: '5.0.0'
 
   settings default: {
