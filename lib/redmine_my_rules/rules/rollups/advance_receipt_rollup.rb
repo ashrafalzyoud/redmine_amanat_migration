@@ -10,7 +10,7 @@ module RedmineMyRules
         AMOUNT_FIELD_ID = Configuration.id(:fields, :advance_receipt_amount)
 
         def self.receipt_amount(issue)
-          issue.custom_field_value(AMOUNT_FIELD_ID).to_f.round(3)
+          Services::FinancialMath.decimal_or_zero(issue.custom_field_value(AMOUNT_FIELD_ID)).round(3)
         end
 
         def self.balance_field_id

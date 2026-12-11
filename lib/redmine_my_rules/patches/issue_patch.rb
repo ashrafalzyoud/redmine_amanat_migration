@@ -23,21 +23,21 @@ module RedmineMyRules
         rule = Rules::Rollups::AdvanceReceiptRollup
         return unless rule.enabled?(self) && parent
 
-        old_amount = custom_value_for(rule::AMOUNT_FIELD_ID).try(&:value).to_f.round(3)
-        amount = rule.receipt_amount(self)
-        return if old_amount == amount
+        check = Services::AdvanceReceiptCheck.evaluate(
+          old_amount: custom_value_for(rule::AMOUNT_FIELD_ID).try(&:value),
+          amount: rule.receipt_amount(self),
+          balance_reader: -> { parent.custom_field_value(rule.balance_field_id) },
+          paid_reader: -> { parent.custom_field_value(rule.paid_amount_field_id) }
+        )
+        return if check.status == :unchanged
 
-        balance = parent.custom_field_value(rule.balance_field_id).to_f.round(3)
-        paid = parent.custom_field_value(rule.paid_amount_field_id).to_f.round(3)
-        remainder = balance - amount
-
-        if (paid + amount) - balance > 0
+        if check.status == :exceeds
           errors.add(:base, 'قيمة وصل المقبوضات تتجاوز المبلغ المتبقي من قيمة الاحالة لصرف السلفة وقيمتها')
-          errors.add(:base, balance.to_s)
+          errors.add(:base, check.balance.to_s('F'))
           return
         end
 
-        @redmine_my_rules_receipt_balance = remainder
+        @redmine_my_rules_receipt_balance = check.remainder
       end
 
       def redmine_my_rules_update_advance_receipt_balance
@@ -55,7 +55,7 @@ module RedmineMyRules
 
         field_id = Rules::Rollups::AdvanceReceiptRollup.balance_field_id
         CustomValue.where(customized_type: 'Issue', customized_id: parent_id, custom_field_id: field_id)
-                   .update_all(value: @redmine_my_rules_receipt_balance.round(3).to_s, updated_on: Time.current)
+                   .update_all(value: Services::FinancialMath.stored_value(@redmine_my_rules_receipt_balance), updated_on: Time.current)
         Issue.where(id: parent_id).update_all(updated_on: Time.current)
       end
 

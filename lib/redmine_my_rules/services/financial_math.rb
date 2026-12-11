@@ -13,6 +13,14 @@ module RedmineMyRules
         BigDecimal(value.to_s.presence || '0')
       end
 
+      # Lenient variant for legacy paths that used String#to_f: blank or
+      # unparsable text counts as zero instead of raising.
+      def decimal_or_zero(value)
+        decimal(value)
+      rescue ArgumentError, TypeError
+        BigDecimal('0')
+      end
+
       def stored_value(value)
         decimal(value).round(3).to_s('F')
       end
