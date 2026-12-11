@@ -17,3 +17,12 @@
 <% end %>
 <% if @after %><p>المتبقي المتوقع: <strong><%= @after.to_s('F') %></strong> — <%= @after.negative? ? 'تجاوز المخصص' : 'ضمن الرصيد الظاهر' %></p><% elsif params[:amount].present? %><p>لا يمكن المحاكاة: تحقق من المبلغ وحقل المتبقي.</p><% end %></div><% end %>
 </div>
+
+<div dir="rtl"><h3>مؤشرات الرصيد المالي</h3>
+<p>مواقف برصيد سالب: <strong><%= @negative %></strong></p>
+<table class="list"><thead><tr><th>الحقل</th><th>المجموع المخزن</th></tr></thead><tbody>
+<% {454 => 'المخصص', 456 => 'المرصود', 458 => 'المحال', 459 => 'المسدد', 460 => 'غير المسدد', 468 => 'المتبقي', 488 => 'المرفوع'}.each do |id, label| %><tr><td><%= label %></td><td><%= number_with_delimiter(@totals.fetch(id, 0).to_d.to_s('F')) %></td></tr><% end %></tbody></table>
+<h3>محلل قواعد سير العمل</h3><p>المراجع الرقمية المباشرة فقط؛ الاشتراك في حقل لا يثبت تعارضاً.</p>
+<p><%= @shared_fields.sort.map { |id, count| "##{id} (#{count})" }.join('، ') %></p>
+<table class="list"><thead><tr><th>القاعدة</th><th>الحدث</th><th>المجلد</th><th>مفعلة عالمياً</th><th>الحقول</th></tr></thead><tbody>
+<% @rules.each do |name, event, topic, enabled, fields| %><tr><td><%= name %></td><td><%= event %></td><td><%= topic %></td><td><%= enabled ? 'نعم' : 'لا' %></td><td><%= fields.join('، ') %></td></tr><% end %></tbody></table></div>

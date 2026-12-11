@@ -10,6 +10,19 @@ class AmanatCommandCenterController < ApplicationController
     @project_id = params[:project_id].to_i
     scope = scope.where(project_id: @project_id) if @project_id.positive?
     @count = scope.count
+    @negative = CustomValue.where(customized_type: 'Issue', customized_id: scope.select(:id), custom_field_id: 468)
+                           .where("CAST(NULLIF(value, '') AS DECIMAL(20,3)) < 0").distinct.count(:customized_id)
+    @totals = RedmineMyRules::Services::CustomValueSum.call_many(scope: scope, field_ids: [454, 456, 458, 459, 460, 468, 488])
+    runner = RedmineMyRules::WorkflowRunner
+    @rules = runner::MANIFEST.flat_map do |workflow|
+      workflow.fetch('events', {}).map do |event, path|
+        source = runner::SCRIPT_SOURCES.fetch(File.join(runner::ROOT, path))
+        fields = source.scan(/(?:custom_field_value|custom_value_for)\s*\(\s*(\d+)\s*\)/).flatten.map(&:to_i).uniq.sort
+        [workflow.fetch('name'), event, runner.script_topic(workflow, path), runner.script_enabled?(workflow, path), fields]
+      end
+    end
+    @shared_fields = @rules.flat_map(&:last).tally.select { |_id, count| count > 1 }
+
     @page = params[:page].to_i.clamp(1, 10000)
     @rows = scope.order(:id).offset((@page - 1) * 50).limit(51).to_a
     @next_page = @rows.size > 50
