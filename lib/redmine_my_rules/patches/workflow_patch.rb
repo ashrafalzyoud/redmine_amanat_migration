@@ -14,6 +14,7 @@ module RedmineMyRules
       def redmine_my_rules_run_before_save
         return if redmine_my_rules_skip_workflows_for_migration?
 
+        remove_instance_variable(:@redmine_cached_budget_used) if instance_variable_defined?(:@redmine_cached_budget_used)
         log_tender_callback(:before_save)
         @redmine_my_rules_ms = { before: 0, after: 0, refresh: 0 } if is_a?(Issue)
         @redmine_my_rules_rollup_needed = Services::RollupChange.needed?(self) if is_a?(Issue)
@@ -41,6 +42,10 @@ module RedmineMyRules
               else
                 Services::TenderFinancialRefresh.call(self)
               end
+            end
+            if instance_variable_defined?(:@redmine_cached_budget_used) && result != :success
+              errors.add(:base, 'تعذر تحديث الرصيد المالي بعد استخدام المخصص المخزن؛ ألغيت العملية لحماية البيانات')
+              raise ActiveRecord::RecordInvalid.new(self)
             end
             @redmine_my_rules_ms[:refresh] = refresh_ms
             log_tender_after_save_summary(result)

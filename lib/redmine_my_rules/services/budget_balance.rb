@@ -24,6 +24,7 @@ module RedmineMyRules
         return unless values.fetch(fields.last) - used == values.fetch(468)
         old = issue.new_record? ? BigDecimal('0') : BigDecimal(issue.custom_value_for(observed_field)&.value_was.to_s.presence || '0')
         new_amount = BigDecimal(issue.custom_field_value(observed_field).to_s.presence || '0')
+        issue.instance_variable_set(:@redmine_cached_budget_used, true)
         (used + new_amount - old).round(3)
       rescue ArgumentError, KeyError
         nil
