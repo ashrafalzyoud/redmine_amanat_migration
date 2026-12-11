@@ -144,11 +144,24 @@ module RedmineMyRules
         selected_keys(project_id).include?(workflow_key.to_s)
       end
 
-      def save(project_id, workflow_keys)
+      def save(project_id, workflow_keys, user_id: nil, note: nil)
         settings = data.deep_dup
         settings['project_rules'] ||= {}
-        settings['project_rules'][project_id.to_s] = workflow_keys.map(&:to_s).uniq
+        keys = workflow_keys.map(&:to_s).uniq
+        if settings['project_rules'][project_id.to_s] != keys
+          Services::RuleSettingsTransfer.record_history(settings, project_id, keys, user_id: user_id, note: note)
+        end
+        settings['project_rules'][project_id.to_s] = keys
         replace_data(settings)
+      end
+
+      # Global execution-order overrides and per-rule field triggers.
+      def rule_order
+        (data['rule_order'] || data[:rule_order] || {})
+      end
+
+      def rule_options
+        (data['rule_options'] || data[:rule_options] || {})
       end
 
     end

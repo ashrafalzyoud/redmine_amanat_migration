@@ -1,0 +1,163 @@
+# frozen_string_literal: true
+require 'bigdecimal'
+require 'csv'
+require 'date'
+
+module RedmineAmanatMigration
+  # Read-only financial analysis over the rows built by ProjectDashboard
+  # (positions: { issue:, tracker:, totals:, overview_values: }). Nothing here
+  # writes data. All arithmetic is BigDecimal; inputs may be floats or text.
+  module FinancialReports
+    TOLERANCE = BigDecimal('0.001')
+    HEALTH_CODES = {
+      negative_remaining: 'المتبقي سالب (المخصص السنوي أقل من المرصود)',
+      negative_savings: 'الوفر سالب (الإحالة أكبر من المرصود)',
+      paid_exceeds_referral: 'المسدد أكبر من المحال',
+      observed_without_budget: 'مرصود بلا مخصص سنوي',
+      stored_remaining_mismatch: 'المتبقي المخزن لا يساوي المخصص - المرصود',
+      stored_savings_mismatch: 'الوفر المخزن لا يساوي المرصود - المحال'
+    }.freeze
+
+    def self.dec(value)
+      return value if value.is_a?(BigDecimal)
+      # Dashboard rows carry floats; amounts have three decimals, so rounding
+      # removes binary noise such as 0.1 + 0.2 = 0.30000000000000004.
+      return BigDecimal(value.to_s).round(3) if value.is_a?(Float) && value.finite?
+
+      text = value.to_s.strip
+      text.empty? ? BigDecimal('0') : BigDecimal(text)
+    rescue ArgumentError
+      BigDecimal('0')
+    end
+
+    def self.figures(row)
+      totals = row[:totals] || {}
+      overview = row[:overview_values] || {}
+      {
+        budget: dec(overview[:annual_budget]), stored_remaining: dec(overview[:remaining_budget]),
+        observed: dec(totals[:observed]), referral: dec(totals[:referral]), paid: dec(totals[:paid]),
+        unpaid: dec(totals[:unpaid]), submitted: dec(totals[:submitted]), stored_savings: dec(totals[:savings])
+      }
+    end
+
+    # Health check: returns only rows with findings, each { row:, codes: [...] }.
+    def self.health(rows)
+      rows.filter_map do |row|
+        f = figures(row)
+        codes = []
+        remaining = f[:budget] - f[:observed]
+        savings = f[:observed] - f[:referral]
+        codes << :negative_remaining if remaining.negative?
+        codes << :negative_savings if savings.negative?
+        codes << :paid_exceeds_referral if f[:paid] > f[:referral]
+        codes << :observed_without_budget if f[:budget].zero? && f[:observed].positive?
+        codes << :stored_remaining_mismatch if (f[:stored_remaining] - remaining).abs > TOLERANCE
+        codes << :stored_savings_mismatch if (f[:stored_savings] - savings).abs > TOLERANCE
+        { row: row, codes: codes } unless codes.empty?
+      end
+    end
+
+    # Linear projection from the year-to-date commitment (observed) to year end
+    # and to the date the allocation runs out. It ignores seasonality, so it is
+    # an early warning, not a forecast of what will be paid.
+    def self.forecast(rows, today: Date.today, year_start_month: 1)
+      month = year_start_month.to_i.clamp(1, 12)
+      start_year = today.month >= month ? today.year : today.year - 1
+      year_start = Date.new(start_year, month, 1)
+      elapsed = (today - year_start).to_i + 1
+      days = (year_start.next_year - year_start).to_i
+      rows.map do |row|
+        f = figures(row)
+        daily = (f[:observed] / elapsed)
+        projected = (daily * days).round(3)
+        exhaustion = (daily.positive? && f[:budget].positive?) ? year_start + (f[:budget] / daily).floor : nil
+        status = if f[:observed] > f[:budget] then :over
+                 elsif projected > f[:budget] then :will_exceed
+                 else :ok
+                 end
+        pct = f[:budget].zero? ? nil : ((f[:observed] / f[:budget]) * 100).round(1)
+        { row: row, budget: f[:budget], observed: f[:observed], projected: projected, daily: daily.round(3),
+          exhaustion_date: exhaustion, consumed_pct: pct, status: status,
+          year_start: year_start, elapsed_days: elapsed }
+      end
+    end
+
+    # Year-over-year comparison of annual reserves grouped by budget type.
+    # reserves: ProjectDashboard#annual_reserves rows.
+    def self.compare_years(reserves)
+      reserves.group_by { |reserve| reserve[:budget_type].to_s }.map do |type, list|
+        by_year = list.group_by { |reserve| reserve[:fields][:reserve_year].to_s }
+        years = by_year.keys.sort_by { |year| [year.to_s[/\d+/].to_i, year] }
+        previous = nil
+        data = years.map do |year|
+          items = by_year[year]
+          sum = lambda { |key| items.sum(BigDecimal('0')) { |item| dec(item[:fields][key]) } }
+          entry = { year: year, annual_total: sum.call(:annual_total), observed: sum.call(:observed),
+                    referral: sum.call(:referral), paid: sum.call(:paid), remaining: sum.call(:remaining) }
+          entry[:annual_total_pct] = pct_change(previous && previous[:annual_total], entry[:annual_total])
+          entry[:observed_pct] = pct_change(previous && previous[:observed], entry[:observed])
+          previous = entry
+          entry
+        end
+        { budget_type: type, years: data }
+      end.sort_by { |group| group[:budget_type] }
+    end
+
+    def self.pct_change(before, after)
+      return nil if before.nil? || before.zero?
+
+      (((after - before) / before) * 100).round(1)
+    end
+
+    # What-if allocation for the next period. Nothing is stored. basis is
+    # :observed or :budget; growth_percent may be negative.
+    def self.plan(rows, growth_percent:, basis: :observed)
+      growth = dec(growth_percent)
+      factor = BigDecimal('1') + (growth / 100)
+      lines = rows.map do |row|
+        f = figures(row)
+        base = basis.to_sym == :budget ? f[:budget] : f[:observed]
+        proposed = (base * factor).round(3)
+        { row: row, current_budget: f[:budget], base: base, proposed: proposed, change: (proposed - f[:budget]).round(3) }
+      end
+      totals = %i[current_budget base proposed change].to_h { |key| [key, lines.sum(BigDecimal('0')) { |l| l[key] }] }
+      { lines: lines, totals: totals, growth: growth, basis: basis.to_sym }
+    end
+
+    # Year-end closing readiness. Report only: it never closes or edits items.
+    def self.closing_report(rows)
+      lines = rows.map do |row|
+        f = figures(row)
+        flags = []
+        flags << :unpaid_open if f[:unpaid].positive?
+        flags << :negative_remaining if (f[:budget] - f[:observed]).negative?
+        flags << :negative_savings if (f[:observed] - f[:referral]).negative?
+        { row: row, budget: f[:budget], observed: f[:observed], referral: f[:referral], paid: f[:paid],
+          unpaid: f[:unpaid], submitted: f[:submitted], unspent: (f[:budget] - f[:referral]).round(3),
+          outstanding: (f[:referral] - f[:paid]).round(3), flags: flags, ready: flags.empty? }
+      end
+      totals = %i[budget observed referral paid unpaid submitted unspent outstanding].to_h do |key|
+        [key, lines.sum(BigDecimal('0')) { |l| l[key] }]
+      end
+      { lines: lines, totals: totals, ready_count: lines.count { |l| l[:ready] }, total_count: lines.size }
+    end
+
+    FLAG_LABELS = { unpaid_open: 'مبالغ غير مسددة', negative_remaining: 'متبقي سالب', negative_savings: 'وفر سالب' }.freeze
+
+    # Spreadsheet-safe text: cells starting with = + - @ are prefixed.
+    def self.csv_text(value)
+      text = value.to_s
+      text.match?(/\A[=+\-@\t\r]/) ? "'#{text}" : text
+    end
+
+    def self.closing_csv(report, label_for:)
+      CSV.generate(force_quotes: true) do |csv|
+        csv << %w[الموقف المخصص المرصود المحال المسدد غير_المسدد المرفوع غير_المصروف المتبقي_للتسديد جاهز ملاحظات]
+        report[:lines].each do |l|
+          csv << [csv_text(label_for.call(l[:row])), *%i[budget observed referral paid unpaid submitted unspent outstanding].map { |k| l[k].to_s('F') },
+                  l[:ready] ? 'نعم' : 'لا', l[:flags].map { |flag| FLAG_LABELS[flag] }.join('، ')]
+        end
+      end
+    end
+  end
+end

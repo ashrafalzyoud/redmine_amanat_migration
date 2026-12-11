@@ -7,6 +7,12 @@
     <%= link_to 'الإحصاءات', project_amanat_statistics_path(@project), class: (@amanat_section == :statistics ? 'is-active' : nil) %>
     <%= link_to 'ربط بنود الموازنة مع الأمانات المرحلة', project_amanat_budget_links_path(@project), class: (@amanat_section == :budget_links ? 'is-active' : nil) %>
     <%= link_to 'المخصص السنوي الإجمالي', project_amanat_annual_reserves_path(@project), class: (@amanat_section == :annual_reserves ? 'is-active' : nil) %>
+    <%= link_to 'فحص الصحة المالية', project_amanat_health_path(@project), class: (@amanat_section == :health ? 'is-active' : nil) %>
+    <%= link_to 'التنبؤ بالصرف', project_amanat_forecast_path(@project), class: (@amanat_section == :forecast ? 'is-active' : nil) %>
+    <%= link_to 'مقارنة السنوات', project_amanat_comparison_path(@project), class: (@amanat_section == :comparison ? 'is-active' : nil) %>
+    <%= link_to 'تخطيط المخصصات', project_amanat_planning_path(@project), class: (@amanat_section == :planning ? 'is-active' : nil) %>
+    <%= link_to 'تقرير الإقفال السنوي', project_amanat_closing_path(@project), class: (@amanat_section == :closing ? 'is-active' : nil) %>
+    <%= link_to 'السجل الزمني', project_amanat_timeline_path(@project), class: (@amanat_section == :timeline ? 'is-active' : nil) %>
   <% end %>
   <% if User.current.allowed_to?(:perform_amanat_migration, @project) %>
     <%= link_to 'ترحيل البنود', project_amanat_items_path(@project), class: (%i[items position].include?(@amanat_section) ? 'is-active' : nil) %>

@@ -18,6 +18,9 @@ module RedmineMyRules
       # by the item and trust scripts. Uses the stored balance when enabled and
       # consistent, otherwise sums the fallback scope in SQL. All math is BigDecimal.
       def self.evaluate(issue:, position:, observed_field:, fallback_scope:, budget_field: nil)
+        # Serialize concurrent saves that draw on the same allocation before
+        # anything is read, so two requests cannot both pass on a stale sum.
+        lock_position(position)
         new_amount = FinancialMath.decimal(issue.custom_field_value(observed_field))
         old_amount = issue.new_record? ? BigDecimal('0') : FinancialMath.decimal(issue.custom_value_for(observed_field)&.value_was)
         budget = reserve_amount(position)
@@ -26,6 +29,19 @@ module RedmineMyRules
         projected ||= (CustomValueSum.call(scope: fallback_scope, field_id: observed_field) + new_amount - old_amount).round(3)
         remainder = (budget - projected).round(3)
         Result.new(projected: projected, budget: budget, remainder: remainder, over: projected > budget, cached: cached)
+      end
+
+      # Row lock on the financial position (184) held until the surrounding
+      # transaction ends. Every caller locks the position first, so lock order
+      # is consistent. Optional (budget_position_lock) until concurrency tests
+      # pass on a staging copy; the cached path always locks on its own.
+      def self.lock_position(position)
+        return false unless position
+        return false unless Configuration.setting('budget_position_lock').to_s == '1'
+        return false unless Issue.connection.transaction_open?
+
+        Issue.lock.find(position.id)
+        true
       end
 
       def self.reserve_amount(position)

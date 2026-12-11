@@ -299,11 +299,15 @@
 
 <p><%= hidden_field_tag 'settings[performance_monitor]', '0' %><%= check_box_tag 'settings[performance_monitor]', '1', configs['performance_monitor'].to_s == '1' %> تفعيل مراقبة أداء القواعد <%= link_to 'عرض المراقبة', amanat_performance_path %></p>
 
-<p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %></p>
+<p><label>حد الاستعلام البطيء (ms) <%= number_field_tag 'settings[slow_query_ms]', configs['slow_query_ms'].presence || 200, min: 1 %></label>
+<label>تنبيه عند تجاوز زمن تنفيذ القاعدة (ms، 0 = معطل) <%= number_field_tag 'settings[performance_alert_ms]', configs['performance_alert_ms'].presence || 0, min: 0 %></label></p>
+
+<p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'مدير قواعد سير العمل', amanat_rules_manager_path %></p>
 
 <p><%= hidden_field_tag 'settings[selective_financial_refresh]', '0' %><%= check_box_tag 'settings[selective_financial_refresh]', '1', configs['selective_financial_refresh'].to_s == '1' %> تجريبي: تجاوز التحديث المالي عند عدم تغير الحقول المالية</p>
 
 <p><%= hidden_field_tag 'settings[cached_budget_validation]', '0' %><%= check_box_tag 'settings[cached_budget_validation]', '1', configs['cached_budget_validation'].to_s == '1' %> تجريبي: التحقق من المخصص باستخدام الرصيد المخزن (184) بعد المطابقة الشاملة؛ لا تفعل على الإنتاج قبل اختبار التزامن</p>
+<p><%= hidden_field_tag 'settings[budget_position_lock]', '0' %><%= check_box_tag 'settings[budget_position_lock]', '1', configs['budget_position_lock'].to_s == '1' %> تجريبي: قفل صف الموقف المالي (184) أثناء فحص تجاوز المخصص لمنع طلبين متزامنين من تجاوز الرصيد؛ اختبره على نسخة تجريبية مع تفعيل إعادة محاولة Deadlock</p>
 
 <p><%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p>
 

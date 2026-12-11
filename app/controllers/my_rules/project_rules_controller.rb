@@ -39,7 +39,7 @@ module MyRules
                    .reject { |workflow| workflow.fetch('observable') == 'contact' }
                    .map { |workflow| workflow.fetch('key') }
       selected_keys = Array(params[:workflow_keys]).map(&:to_s) & valid_keys
-      RedmineMyRules::ProjectRuleSettings.save(@project.id, selected_keys)
+      RedmineMyRules::ProjectRuleSettings.save(@project.id, selected_keys, user_id: User.current.id, note: 'تعديل من إعدادات المشروع')
       Rails.logger.info("[redmine_my_rules][project_settings] saved project_id=#{@project.id} tenders_enabled=#{@project.module_enabled?('tenders')} selected_rules=#{selected_keys.inspect}")
       flash[:notice] = 'تم حفظ شروط سير العمل لهذا المشروع.'
       redirect_to settings_project_path(@project, tab: 'redmine_my_rules')

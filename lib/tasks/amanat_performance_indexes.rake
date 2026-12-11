@@ -18,3 +18,11 @@ namespace :amanat do
     end
   end
 end
+
+namespace :amanat do
+  desc 'Store a performance snapshot (LABEL=text). Needs the performance monitor enabled and migration 006'
+  task performance_snapshot: :environment do
+    snap = AmanatPerformanceSnapshot.capture!(ENV['LABEL'].presence || "auto #{Time.now.utc.iso8601}")
+    puts "snapshot ##{snap.id} #{snap.label}"
+  end
+end

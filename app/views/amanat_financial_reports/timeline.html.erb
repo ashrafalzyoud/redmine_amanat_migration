@@ -1,0 +1,12 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<%= render 'amanat_migrations/project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page" dir="rtl">
+<h3>السجل الزمني للحركات المالية</h3>
+<p>آخر 300 تغيير في الحقول المالية مسجلة في سجل البنود. التحديثات التي تكتب مباشرة دون سجل لا تظهر هنا.</p>
+<% if @details.empty? %><p class="amanat-dashboard-empty">لا توجد حركات.</p><% else %>
+<table class="list"><thead><tr><th>الوقت</th><th>الموقف</th><th>الحقل</th><th>قبل</th><th>بعد</th><th>المستخدم</th></tr></thead><tbody>
+<% @details.each do |d| %><tr><td><%= format_time(d.journal.created_on) %></td><td><%= link_to @label_by_issue[d.journal.journalized_id], issue_path(d.journal.journalized_id) %></td>
+<td><%= h(@field_names[d.prop_key.to_i] || d.prop_key) %></td><td class="amanat-number"><%= h d.old_value %></td><td class="amanat-number"><%= h d.value %></td><td><%= h d.journal.user %></td></tr><% end %>
+</tbody></table>
+<% end %>
+</div>

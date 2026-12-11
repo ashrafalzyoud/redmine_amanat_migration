@@ -1,0 +1,13 @@
+<div dir="rtl">
+<h2>نتيجة المحاكاة للبند #<%= @issue_id %></h2>
+<p>لم يُحفظ شيء؛ أُلغيت المعاملة بعد التنفيذ. القواعد المنفذة: <%= @outcome.rules_run %> (آخر قاعدة فقط في العداد الداخلي).</p>
+<p><strong><%= @outcome.ok ? 'ستنجح القواعد' : 'ستمنع القواعد الحفظ' %></strong></p>
+<% if @outcome.errors.any? %><ul><% @outcome.errors.each do |e| %><li><%= h e %></li><% end %></ul><% end %>
+<h3>الحقول التي ستتغير</h3>
+<% if @outcome.changes.empty? %><p>لا تغيير.</p><% else %>
+<table class="list"><thead><tr><th>الحقل</th><th>قبل</th><th>بعد</th></tr></thead><tbody>
+<% @outcome.changes.each do |c| %><tr><td><%= c[:field_id] %></td><td><%= h c[:before] %></td><td><%= h c[:after] %></td></tr><% end %>
+</tbody></table>
+<% end %>
+<p><%= link_to 'رجوع', amanat_rules_manager_path %></p>
+</div>

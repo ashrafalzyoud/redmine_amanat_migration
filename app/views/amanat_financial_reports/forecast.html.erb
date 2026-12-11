@@ -1,0 +1,12 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<%= render 'amanat_migrations/project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page" dir="rtl">
+<h3>التنبؤ بالصرف ونفاد المخصص</h3>
+<p>إسقاط خطي من المرصود منذ بداية السنة المالية (الشهر <%= @forecast.first&.dig(:year_start)&.month || 1 %>) حتى اليوم، دون مراعاة الموسمية؛ تنبيه مبكر وليس توقعاً للمدفوع.</p>
+<table class="list"><thead><tr><th>الموقف</th><th>المخصص</th><th>المرصود</th><th>% المستهلك</th><th>المتوقع بنهاية السنة</th><th>تاريخ النفاد المتوقع</th><th>الحالة</th></tr></thead><tbody>
+<% labels = { over: 'متجاوز', will_exceed: 'سيتجاوز', ok: 'ضمن المخصص' } %>
+<% @forecast.each do |l| %><tr class="<%= 'has-negative' unless l[:status] == :ok %>"><td><%= link_to position_label(l[:row]), issue_path(l[:row][:issue]) %></td>
+<td class="amanat-number"><%= money(l[:budget]) %></td><td class="amanat-number"><%= money(l[:observed]) %></td><td><%= l[:consumed_pct] || '—' %></td>
+<td class="amanat-number"><%= money(l[:projected]) %></td><td><%= l[:status] == :ok ? '—' : (l[:exhaustion_date] || '—') %></td><td><%= labels[l[:status]] %></td></tr><% end %>
+</tbody></table>
+</div>

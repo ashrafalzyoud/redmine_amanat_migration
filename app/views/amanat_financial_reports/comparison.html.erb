@@ -1,0 +1,13 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<%= render 'amanat_migrations/project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page" dir="rtl">
+<h3>مقارنة المخصصات السنوية بين السنوات</h3>
+<% if @groups.empty? %><p class="amanat-dashboard-empty">لا توجد مخصصات سنوية لهذا المشروع.</p><% end %>
+<% @groups.each do |g| %>
+<h4><%= h g[:budget_type] %></h4>
+<table class="list"><thead><tr><th>السنة</th><th>المخصص</th><th>تغير %</th><th>المرصود</th><th>تغير %</th><th>المحال</th><th>المسدد</th><th>المتبقي</th></tr></thead><tbody>
+<% g[:years].each do |y| %><tr><td><%= h y[:year] %></td><td class="amanat-number"><%= money(y[:annual_total]) %></td><td><%= y[:annual_total_pct] || '—' %></td>
+<td class="amanat-number"><%= money(y[:observed]) %></td><td><%= y[:observed_pct] || '—' %></td><td class="amanat-number"><%= money(y[:referral]) %></td><td class="amanat-number"><%= money(y[:paid]) %></td><td class="amanat-number"><%= money(y[:remaining]) %></td></tr><% end %>
+</tbody></table>
+<% end %>
+</div>
