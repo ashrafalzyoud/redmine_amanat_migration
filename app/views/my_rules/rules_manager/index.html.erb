@@ -1,0 +1,98 @@
+<div dir="rtl">
+<h2>مدير قواعد سير العمل</h2>
+<p>إدارة مركزية للقواعد: بحث وفلترة، ترتيب التنفيذ، تشغيل القاعدة عند تغيّر حقول معينة، كشف التعارض، خريطة العلاقات، محاكاة، استيراد وتصدير، نسخ ومقارنة بين المشاريع وسجل إصدارات. تحليل الحقول مبني على قراءة نصوص السكربتات؛ الحقول التي تُمرَّر عبر دوال الإعدادات (مثل tender_field_id) لا يراها التحليل.</p>
+
+<%= form_tag amanat_rules_manager_path, method: :get do %>
+<p>
+<label>المشروع <%= select_tag :project_id, options_for_select(@projects, @project&.id), include_blank: true %></label>
+<label>بحث <%= text_field_tag :q, params[:q] %></label>
+<label>الحدث <%= select_tag :event, options_for_select(%w[before_save after_save], params[:event]), include_blank: true %></label>
+<label>رقم حقل <%= number_field_tag :field, params[:field], min: 1, style: 'width:6em' %></label>
+<label>رقم تراكر <%= number_field_tag :tracker, params[:tracker], min: 1, style: 'width:6em' %></label>
+<label><%= check_box_tag :only_enabled, '1', params[:only_enabled] == '1' %> المفعّلة للمشروع فقط</label>
+<%= submit_tag 'تصفية' %></p>
+<% end %>
+
+<h3>القواعد (<%= @shown.size %>)</h3>
+<p>ترتيب التنفيذ: الأقل يعمل أولاً، والفارغ يعني الترتيب الأصلي. شرط الحقول: أرقام حقول مفصولة بفواصل؛ تعمل القاعدة عند before_save على بند موجود فقط إن تغير أحدها، وعلى البنود الجديدة وفي after_save تعمل دائماً.</p>
+<%= form_tag amanat_rules_order_path do %>
+<%= hidden_field_tag :project_id, @project&.id %>
+<table class="list"><thead><tr><th>القاعدة</th><th>الحدث</th><th>القسم</th><th>تقرأ</th><th>تكتب</th><th>التراكرات</th><th>الترتيب</th><th>شرط الحقول</th><% if @enabled_keys %><th>مفعّلة</th><% end %></tr></thead><tbody>
+<% @shown.each do |info| %>
+<tr>
+<td><%= h info.name %></td><td><%= info.event %></td><td><%= h info.topic %></td>
+<td><%= info.reads.join(', ') %></td><td><%= info.writes.join(', ') %></td>
+<td><%= info.trackers.size > 6 ? "#{info.trackers.size} تراكر" : info.trackers.join(', ') %></td>
+<td><%= text_field_tag "rules[#{info.key}][order]", @order[info.key], size: 4 %></td>
+<td><%= text_field_tag "rules[#{info.key}][trigger]", Array((@options[info.key] || {})['only_when_fields_change']).join(','), size: 12 %></td>
+<% if @enabled_keys %><td><%= @enabled_keys.include?(info.key) ? '✔' : '' %></td><% end %>
+</tr>
+<% end %>
+</tbody></table>
+<p><%= submit_tag 'حفظ الترتيب والشروط' %></p>
+<% end %>
+
+<% if @project %>
+<h3>التعارض الحقيقي في مشروع <%= h @project.name %></h3>
+<p>يُعرض فقط ما يعتمد على الترتيب: كتابة قاعدتين للحقل نفسه، أو قراءة قاعدة لحقل تعدله قاعدة تعمل بعدها، مع تقاطع التراكرات.</p>
+<% if @conflicts.empty? %><p>لا تعارض مكتشف.</p><% else %>
+<table class="list"><thead><tr><th>الحدث</th><th>الأولى</th><th>الثانية (بعدها)</th><th>حقول تكتبها الاثنتان</th><th>حقول تقرؤها الأولى قبل تعديلها</th></tr></thead><tbody>
+<% @conflicts.each do |c| %><tr><td><%= c[:event] %></td><td><%= h c[:first] %></td><td><%= h c[:second] %></td><td><%= c[:write_write].join(', ') %></td><td><%= c[:stale_read].join(', ') %></td></tr><% end %>
+</tbody></table>
+<% end %>
+
+<h3>خريطة العلاقات (الحقل ← القواعد)</h3>
+<details><summary>الحقول (<%= @map[:fields].size %>)</summary>
+<table class="list"><thead><tr><th>الحقل</th><th>تقرؤه</th><th>تكتبه</th></tr></thead><tbody>
+<% @map[:fields].each do |id, row| %><tr><td><%= id %></td><td><%= h row[:readers].uniq.join('، ') %></td><td><%= h row[:writers].uniq.join('، ') %></td></tr><% end %>
+</tbody></table></details>
+<details><summary>التراكرات (<%= @map[:trackers].size %>)</summary>
+<table class="list"><thead><tr><th>التراكر</th><th>القواعد</th></tr></thead><tbody>
+<% @map[:trackers].each do |id, names| %><tr><td><%= id %></td><td><%= h names.uniq.join('، ') %></td></tr><% end %>
+</tbody></table></details>
+
+<h3>مقارنة مع مشروع آخر</h3>
+<%= form_tag amanat_rules_manager_path, method: :get do %>
+<%= hidden_field_tag :project_id, @project.id %>
+<p><label>قارن مع <%= select_tag :compare_with, options_for_select(@projects, params[:compare_with]), include_blank: true %></label> <%= submit_tag 'مقارنة' %></p>
+<% end %>
+<% if @compare %>
+<p><strong>فقط في <%= h @project.name %>:</strong> <%= h @compare[:only_a].map { |k| @manifest_names[k] || k }.join('، ').presence || '—' %></p>
+<p><strong>فقط في <%= h @compare_project.name %>:</strong> <%= h @compare[:only_b].map { |k| @manifest_names[k] || k }.join('، ').presence || '—' %></p>
+<p><strong>مشتركة:</strong> <%= @compare[:common].size %></p>
+<% end %>
+
+<h3>نسخ الإعدادات من <%= h @project.name %></h3>
+<%= form_tag amanat_rules_copy_path do %>
+<%= hidden_field_tag :from, @project.id %><%= hidden_field_tag :project_id, @project.id %>
+<p><label>إلى المشاريع <%= select_tag 'to[]', options_for_select(@projects.reject { |_n, id| id == @project.id }), multiple: true, size: 8 %></label> <%= submit_tag 'نسخ', data: { confirm: 'سيستبدل اختيار القواعد في المشاريع المحددة (مع حفظ سجل للتراجع). متابعة؟' } %></p>
+<% end %>
+
+<h3>سجل الإصدارات</h3>
+<% if @history.empty? %><p>لا سجل بعد؛ يبدأ عند أول تعديل.</p><% else %>
+<table class="list"><thead><tr><th>التاريخ (UTC)</th><th>المستخدم</th><th>ملاحظة</th><th>عدد القواعد قبل</th><th>بعد</th><th></th></tr></thead><tbody>
+<% @history.each_with_index do |entry, i| %><tr><td><%= h entry['at'] %></td><td><%= h entry['user_id'] %></td><td><%= h entry['note'] %></td><td><%= Array(entry['keys']).size %><%= ' (افتراضي)' unless entry['explicit'] %></td><td><%= Array(entry['new_keys']).size %></td>
+<td><%= button_to 'تراجع إلى ما قبله', amanat_rules_rollback_path(project_id: @project.id, index: i), data: { confirm: 'استعادة الاختيار السابق لهذا المشروع؟' } %></td></tr><% end %>
+</tbody></table>
+<% end %>
+<% else %><p>اختر مشروعاً لعرض التعارض والخريطة والمقارنة والنسخ والسجل.</p><% end %>
+
+<h3>تصدير واستيراد</h3>
+<p><%= link_to 'تصدير كل المشاريع', amanat_rules_export_path %><% if @project %> | <%= link_to "تصدير #{h @project.name}".html_safe, amanat_rules_export_path(project_id: @project.id) %><% end %></p>
+<%= form_tag amanat_rules_import_path, multipart: true do %>
+<%= hidden_field_tag :project_id, @project&.id %>
+<p><%= file_field_tag :file, accept: 'application/json' %>
+<label><%= radio_button_tag :mode, 'merge', true %> دمج</label>
+<label><%= radio_button_tag :mode, 'replace', false %> استبدال الكل</label>
+<label><%= check_box_tag :apply, '1', false %> تطبيق (بدونه معاينة فقط)</label>
+<%= submit_tag 'رفع' %></p>
+<% end %>
+
+<h3>محاكاة (دون حفظ)</h3>
+<p>تشغّل قواعد before_save على بند حقيقي داخل معاملة تُلغى دائماً، وتعرض الأخطاء والحقول التي ستتغير.</p>
+<%= form_tag amanat_rules_simulate_path do %>
+<p><label>رقم البند <%= number_field_tag :issue_id, nil, min: 1, required: true %></label>
+<label>حقل لتجربة قيمته (اختياري) <%= number_field_tag :field_id, nil, min: 1 %></label>
+<label>القيمة <%= text_field_tag :value %></label> <%= submit_tag 'محاكاة' %></p>
+<% end %>
+</div>

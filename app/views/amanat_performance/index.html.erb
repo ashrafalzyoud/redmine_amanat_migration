@@ -1,10 +1,53 @@
 <div dir="rtl">
 <h2>مراقبة أداء قواعد سير العمل</h2>
-<p>إحصائيات تراكمية للعمال المحليين (Passenger) الذين نشروا قياسات خلال الساعة الماضية؛ تُنشر القياسات عند التنفيذ بفاصل خمس ثوانٍ على الأقل. لا تتضمن بيانات مالية أو أسماء مستخدمين.</p>
-<p>عند تفعيل المراقبة من إعدادات الإضافة تظهر القواعد المنفذة هنا.</p>
-<table class="list"><thead><tr><th>القاعدة</th><th>عدد التنفيذ</th><th>الإخفاقات</th><th>المتوسط (ms)</th><th>الأقصى (ms)</th></tr></thead><tbody>
+<p>إحصائيات تراكمية للعمال المحليين (Passenger) الذين نشروا قياسات خلال الساعة الماضية؛ تُنشر القياسات عند التنفيذ بفاصل خمس ثوانٍ على الأقل. لا تتضمن بيانات مالية أو أسماء مستخدمين، وتُحذف القيم من نصوص SQL.</p>
+<p>عند تفعيل المراقبة من إعدادات الإضافة تظهر القواعد المنفذة هنا. «الاستعلامات/تنفيذ» هو عدد استعلامات SQL التي نفذتها القاعدة في الحفظ الواحد.</p>
+
+<h3>القواعد</h3>
+<table class="list"><thead><tr><th>القاعدة</th><th>عدد التنفيذ</th><th>الإخفاقات</th><th>أقفال/Deadlock</th><th>المتوسط (ms)</th><th>الأقصى (ms)</th><th>الاستعلامات/تنفيذ</th><th>أقصى استعلامات</th><th>زمن SQL (ms/تنفيذ)</th></tr></thead><tbody>
 <% @rows.each do |name, row| %>
-<tr><td><%= h(name) %></td><td><%= row[:count] %></td><td><%= row[:failures] %></td><td><%= row[:total_ms].to_f.fdiv(row[:count]).round(2) %></td><td><%= row[:max_ms] %></td></tr>
+<% avg = row[:total_ms].to_f.fdiv([row[:count], 1].max).round(2) %>
+<% slow = @alert_ms.positive? && avg >= @alert_ms %>
+<tr<%= ' class="error"'.html_safe if slow %>><td><%= h(name) %><%= ' ⚠'.html_safe if slow %></td><td><%= row[:count] %></td><td><%= row[:failures] %></td><td><%= row[:lock_errors] %></td><td><%= avg %></td><td><%= row[:max_ms] %></td><td><%= row[:queries].to_f.fdiv([row[:count], 1].max).round(1) %></td><td><%= row[:max_queries] %></td><td><%= row[:sql_ms].to_f.fdiv([row[:count], 1].max).round(1) %></td></tr>
 <% end %>
 </tbody></table>
+
+<h3>أبطأ الاستعلامات (مع القاعدة المسؤولة)</h3>
+<% if @slow.empty? %><p>لا توجد استعلامات تجاوزت حد البطء.</p><% else %>
+<table class="list"><thead><tr><th>القاعدة</th><th>الزمن (ms)</th><th>الاستعلام</th></tr></thead><tbody>
+<% @slow.each do |item| %><tr><td><%= h(item[:rule]) %></td><td><%= item[:ms] %></td><td dir="ltr"><code><%= h(item[:sql]) %></code></td></tr><% end %>
+</tbody></table>
+<% end %>
+
+<h3>أكثر المشاريع والتراكرات استهلاكاً</h3>
+<div style="display:flex;gap:2em;flex-wrap:wrap">
+<% { 'المشاريع' => @projects, 'التراكرات' => @trackers }.each do |title, list| %>
+<table class="list"><thead><tr><th><%= title %> (رقم)</th><th>التنفيذ</th><th>الزمن الكلي (ms)</th><th>الاستعلامات</th></tr></thead><tbody>
+<% list.each do |id, row| %><tr><td><%= h(id) %></td><td><%= row[:count] %></td><td><%= row[:total_ms] %></td><td><%= row[:queries] %></td></tr><% end %>
+</tbody></table>
+<% end %>
+</div>
+
+<h3>الذاكرة وأقفال قاعدة البيانات</h3>
+<p>ذاكرة العمال (KB):
+<% if @memory.empty? %>غير متاحة<% else %><%= @memory.map { |pid, kb| "#{pid}: #{kb}" }.join(' | ') %><% end %></p>
+<% if @locks.nil? %><p>مراقبة الأقفال الحية غير مدعومة أو غير مسموحة لهذا الحساب في قاعدة البيانات.</p>
+<% elsif @locks.empty? %><p>لا توجد معاملات منتظرة.</p>
+<% else %><table class="list"><thead><tr><th>الحالة</th><th>العدد</th><th>أطول انتظار (ث)</th></tr></thead><tbody>
+<% @locks.each do |l| %><tr><td><%= h(l[:state]) %></td><td><%= l[:count] %></td><td><%= l[:max_wait_s] %></td></tr><% end %></tbody></table><% end %>
+
+<h3>التاريخ والمقارنة قبل التحسين وبعده</h3>
+<%= form_tag amanat_performance_snapshot_path do %>
+<p><label>اسم اللقطة <%= text_field_tag :label, nil, maxlength: 100, placeholder: 'قبل التحسين' %></label> <%= submit_tag 'حفظ لقطة من القياسات الحالية' %></p>
+<% end %>
+<% if @snapshots.any? %>
+<%= form_tag amanat_performance_path, method: :get do %>
+<p><label>قارن الحالي بـ <%= select_tag :baseline_id, options_for_select(@snapshots.map { |s| ["#{s.label} — #{format_time(s.captured_at)}", s.id] }, params[:baseline_id]), include_blank: true %></label> <%= submit_tag 'مقارنة' %></p>
+<% end %>
+<% end %>
+<% if @baseline %>
+<table class="list"><thead><tr><th>القاعدة</th><th>المتوسط قبل (ms)</th><th>المتوسط الآن (ms)</th><th>التغير %</th></tr></thead><tbody>
+<% @comparison.each do |name, before, after, pct| %><tr><td><%= h(name) %></td><td><%= before %></td><td><%= after %></td><td><%= pct.nil? ? '—' : pct %></td></tr><% end %>
+</tbody></table>
+<% end %>
 </div>

@@ -3,10 +3,20 @@
 RedmineApp::Application.routes.draw do
   get 'admin/amanat_migration/command_center', to: 'amanat_command_center#index', as: :amanat_command_center
   get 'admin/amanat_migration/performance', to: 'amanat_performance#index', as: :amanat_performance
+  post 'admin/amanat_migration/performance/snapshot', to: 'amanat_performance#snapshot', as: :amanat_performance_snapshot
   get 'admin/amanat_migration/financial_control', to: 'amanat_financial_control#index', as: :amanat_financial_control
   get 'admin/amanat_migration/followups', to: 'amanat_followups#index', as: :amanat_followups
   post 'admin/amanat_migration/followups/:id/retry', to: 'amanat_followups#retry_refresh', as: :retry_amanat_followup
   get 'admin/amanat_migration/trace', to: 'amanat_financial_trace#index', as: :amanat_financial_trace
+  # Administrator workflow-rules manager
+  get 'admin/amanat_migration/rules', to: 'my_rules/rules_manager#index', as: :amanat_rules_manager
+  post 'admin/amanat_migration/rules/order', to: 'my_rules/rules_manager#save_order', as: :amanat_rules_order
+  get 'admin/amanat_migration/rules/export', to: 'my_rules/rules_manager#export', as: :amanat_rules_export
+  post 'admin/amanat_migration/rules/import', to: 'my_rules/rules_manager#import', as: :amanat_rules_import
+  post 'admin/amanat_migration/rules/copy', to: 'my_rules/rules_manager#copy', as: :amanat_rules_copy
+  post 'admin/amanat_migration/rules/rollback', to: 'my_rules/rules_manager#rollback', as: :amanat_rules_rollback
+  post 'admin/amanat_migration/rules/simulate', to: 'my_rules/rules_manager#simulate', as: :amanat_rules_simulate
+
   # Project-level Amanat workspace
   get 'projects/:project_id/amanat_migration/entry',
       to: 'amanat_migrations#project_entry', as: :project_amanat_entry
@@ -34,6 +44,12 @@ RedmineApp::Application.routes.draw do
        to: 'amanat_migrations#refresh_all_positions', as: :refresh_project_amanat_positions
   post 'projects/:project_id/amanat_migration/issues/:issue_id/refresh',
        to: 'amanat_migrations#refresh_work_item', as: :refresh_project_amanat_work_item
+
+  # Read-only financial reports
+  %w[health forecast comparison planning closing timeline].each do |report|
+    get "projects/:project_id/amanat_migration/reports/#{report}",
+        to: "amanat_financial_reports##{report}", as: :"project_amanat_#{report}"
+  end
 
   # Amanat migration and audit
   get 'issues/:issue_id/amanat_migration/destination',

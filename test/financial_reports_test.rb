@@ -1,0 +1,104 @@
+# frozen_string_literal: true
+
+require_relative 'test_helper'
+require_relative '../lib/redmine_amanat_migration/financial_reports'
+
+class FinancialReportsTest < Minitest::Test
+  R = RedmineAmanatMigration::FinancialReports
+  Issue = Struct.new(:id)
+
+  def row(id, budget:, observed:, referral: 0, paid: 0, unpaid: 0, submitted: 0, remaining: nil, savings: nil)
+    remaining ||= BigDecimal(budget.to_s) - BigDecimal(observed.to_s)
+    savings ||= BigDecimal(observed.to_s) - BigDecimal(referral.to_s)
+    { issue: Issue.new(id),
+      totals: { observed: observed, referral: referral, paid: paid, unpaid: unpaid, submitted: submitted, savings: savings },
+      overview_values: { annual_budget: budget, remaining_budget: remaining } }
+  end
+
+  def test_health_flags_each_problem
+    rows = [row(1, budget: 100, observed: 80, referral: 50, paid: 20),
+            row(2, budget: 100, observed: 120, referral: 150, paid: 160),
+            row(3, budget: 0, observed: 10, referral: 10),
+            row(4, budget: 100, observed: 50, referral: 10, remaining: 99, savings: 0)]
+    found = R.health(rows).to_h { |item| [item[:row][:issue].id, item[:codes]] }
+    refute found.key?(1), 'a consistent position has no findings'
+    assert_equal %i[negative_remaining negative_savings paid_exceeds_referral], found[2]
+    assert_includes found[3], :observed_without_budget
+    assert_includes found[4], :stored_remaining_mismatch
+    assert_includes found[4], :stored_savings_mismatch
+  end
+
+  def test_health_uses_exact_decimals
+    ok = row(1, budget: 0.3, observed: 0.1 + 0.2)
+    assert_empty R.health([ok]), '0.1 + 0.2 must not look like an overrun'
+  end
+
+  def test_forecast_projects_year_end_and_exhaustion
+    today = Date.new(2026, 4, 10) # 100 days into the year
+    rows = [row(1, budget: 1000, observed: 400), row(2, budget: 1000, observed: 100), row(3, budget: 1000, observed: 1200)]
+    result = R.forecast(rows, today: today).to_h { |r| [r[:row][:issue].id, r] }
+    assert_equal 100, result[1][:elapsed_days]
+    assert_equal :will_exceed, result[1][:status]
+    assert_equal BigDecimal('1460.0'), result[1][:projected]
+    assert_equal Date.new(2026, 1, 1) + 250, result[1][:exhaustion_date]
+    assert_equal :ok, result[2][:status]
+    assert_equal :over, result[3][:status]
+    assert_equal BigDecimal('40.0'), result[1][:consumed_pct]
+  end
+
+  def test_forecast_without_spend_or_budget_has_no_exhaustion_date
+    zero_spend = R.forecast([row(1, budget: 100, observed: 0)], today: Date.new(2026, 6, 1)).first
+    assert_nil zero_spend[:exhaustion_date]
+    no_budget = R.forecast([row(2, budget: 0, observed: 5)], today: Date.new(2026, 6, 1)).first
+    assert_nil no_budget[:exhaustion_date]
+    assert_nil no_budget[:consumed_pct]
+  end
+
+  def test_forecast_honours_a_non_january_year_start
+    result = R.forecast([row(1, budget: 100, observed: 10)], today: Date.new(2026, 2, 1), year_start_month: 7).first
+    assert_equal Date.new(2025, 7, 1), result[:year_start]
+  end
+
+  def reserve(type, year, total, observed)
+    { budget_type: type, fields: { reserve_year: year, annual_total: total, observed: observed, referral: 0, paid: 0, remaining: total - observed } }
+  end
+
+  def test_compare_years_groups_and_computes_change
+    data = R.compare_years([reserve('1 / 2', '2025', 100, 50), reserve('1 / 2', '2026', 150, 60),
+                            reserve('1 / 2', '2026', 50, 40), reserve('3 / 4', '2026', 10, 1)])
+    group = data.find { |g| g[:budget_type] == '1 / 2' }
+    assert_equal %w[2025 2026], group[:years].map { |y| y[:year] }
+    assert_equal BigDecimal('200'), group[:years][1][:annual_total]
+    assert_equal BigDecimal('100.0'), group[:years][1][:annual_total_pct]
+    assert_equal BigDecimal('100.0'), group[:years][1][:observed_pct]
+    assert_nil group[:years][0][:annual_total_pct]
+  end
+
+  def test_plan_is_what_if_only
+    rows = [row(1, budget: 100, observed: 80), row(2, budget: 50, observed: 20)]
+    plan = R.plan(rows, growth_percent: '10', basis: :observed)
+    assert_equal [BigDecimal('88.0'), BigDecimal('22.0')], plan[:lines].map { |l| l[:proposed] }
+    assert_equal BigDecimal('110.0'), plan[:totals][:proposed]
+    assert_equal BigDecimal('-40.0'), plan[:totals][:change]
+    budget_based = R.plan(rows, growth_percent: '-50', basis: :budget)
+    assert_equal BigDecimal('75.0'), budget_based[:totals][:proposed]
+    assert_equal BigDecimal('0'), R.plan(rows, growth_percent: 'abc')[:growth], 'unparseable growth means zero growth'
+  end
+
+  def test_closing_report_readiness_and_totals
+    rows = [row(1, budget: 100, observed: 80, referral: 80, paid: 80, unpaid: 0),
+            row(2, budget: 100, observed: 80, referral: 80, paid: 30, unpaid: 50)]
+    report = R.closing_report(rows)
+    assert_equal 1, report[:ready_count]
+    assert_equal [:unpaid_open], report[:lines][1][:flags]
+    assert_equal BigDecimal('50'), report[:lines][1][:outstanding]
+    assert_equal BigDecimal('200'), report[:totals][:budget]
+  end
+
+  def test_csv_is_spreadsheet_safe
+    rows = [row(1, budget: 100, observed: 10)]
+    csv = R.closing_csv(R.closing_report(rows), label_for: ->(_row) { '=HYPERLINK("x")' })
+    assert_includes csv, "\"'=HYPERLINK"
+    refute_match(/e[+-]?\d/i, csv.lines[1].split(',')[1..3].join)
+  end
+end

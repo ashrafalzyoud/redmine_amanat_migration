@@ -44,7 +44,7 @@ module RedmineMyRules
 
         ran = 0
         object.instance_variable_set(:@redmine_my_rules_last_run_count, 0)
-        EVENT_INDEX.fetch([observable, event.to_s], EMPTY_RULES).each do |workflow|
+        ordered_rules(EVENT_INDEX.fetch([observable, event.to_s], EMPTY_RULES)).each do |workflow|
           begin
             next unless workflow.fetch('observable') == observable
             next unless workflow.fetch('events', {}).key?(event.to_s)
@@ -52,8 +52,10 @@ module RedmineMyRules
             path = File.join(ROOT, relative_path)
             next unless script_enabled?(workflow, relative_path)
             next unless enabled_for_project?(workflow, object, topic: script_topic(workflow, relative_path))
+            next unless trigger_fields_changed?(workflow, object, event)
 
-            started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            perf_token = Services::PerformanceMonitor.start if defined?(Services::PerformanceMonitor)
+            rule_error = nil
             rule_success = false
             ran += 1
             object.instance_variable_set(:@redmine_my_rules_last_run_count, ran)
@@ -73,18 +75,48 @@ module RedmineMyRules
             execute_script(object, SCRIPT_SOURCES.fetch(path), path)
             rule_success = !object.respond_to?(:errors) || object.errors.empty?
           rescue StandardError, ScriptError => e
+            rule_error = e
             Rails.logger.error("[redmine_my_rules] #{workflow['name']} (#{observable}.#{event}) on ##{object.id}: #{e.class}: #{e.message}\n#{e.backtrace&.join("\n")}")
             object.errors.add(:base, "تعذر تنفيذ القاعدة «#{workflow['name']}»: #{e.message}") if object.respond_to?(:errors)
             return false
           ensure
-            if started_at && defined?(Services::PerformanceMonitor)
-              elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at) * 1000).round
-              Services::PerformanceMonitor.record(workflow.fetch('name'), elapsed, rule_success)
+            if perf_token && defined?(Services::PerformanceMonitor)
+              Services::PerformanceMonitor.finish(perf_token, workflow.fetch('name'), rule_success, object: object, error: rule_error)
             end
-            started_at = nil
+            perf_token = nil
           end
         end
 
+        true
+      end
+
+      # Administrator-defined execution order (lower first); ties keep the
+      # manifest order. No overrides means the precomputed order is used as is.
+      def ordered_rules(rules)
+        overrides = ProjectRuleSettings.rule_order
+        return rules if overrides.empty? || rules.size < 2
+
+        rules.each_with_index.sort_by do |workflow, index|
+          [overrides.fetch(workflow.fetch('key'), nil) || overrides.fetch(workflow.fetch('key').to_sym, nil) || 0, index]
+        end.map(&:first)
+      rescue StandardError
+        rules
+      end
+
+      # Optional restriction: run before_save rules for existing issues only
+      # when one of the configured custom fields changed. Any doubt (new
+      # record, unknown object, error) means the rule runs.
+      def trigger_fields_changed?(workflow, object, event)
+        options = ProjectRuleSettings.rule_options[workflow.fetch('key')]
+        fields = options && Array(options['only_when_fields_change'])
+        return true if fields.blank? || event.to_s != 'before_save'
+        return true unless object.respond_to?(:new_record?) && !object.new_record? && object.respond_to?(:custom_value_for)
+
+        fields.any? do |id|
+          value = object.custom_value_for(id)
+          value.nil? || value.value.to_s != value.value_was.to_s
+        end
+      rescue StandardError
         true
       end
 

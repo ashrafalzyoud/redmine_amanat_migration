@@ -156,6 +156,23 @@ class BudgetBalanceTest < Minitest::Test
     assert_equal 1, @sum_calls
   end
 
+  def test_position_lock_is_taken_only_when_enabled
+    locked = []
+    issue_class = ::Issue
+    original = issue_class.method(:find)
+    issue_class.singleton_class.send(:define_method, :find) { |id| locked << id; id }
+    issue = FakeIssue.new(new_record: true, amount: '1', tracker_id: @tracker)
+    with_sum(BigDecimal('0')) { evaluate(issue, position(budget: '10')) }
+    assert_empty locked, 'lock must be off by default'
+    Setting.plugin_redmine_amanat_migration = { 'budget_position_lock' => '1' }
+    with_sum(BigDecimal('0')) { evaluate(issue, position(budget: '10')) }
+    assert_equal [7], locked
+    with_sum(BigDecimal('0')) { evaluate(issue, nil) }
+    assert_equal [7], locked, 'no position means nothing to lock'
+  ensure
+    issue_class.singleton_class.send(:define_method, :find, original)
+  end
+
   def test_plain_never_uses_scientific_notation
     assert_equal '1500000.0', B.plain(BigDecimal('1500000'))
     assert_equal '-50.0', B.plain(BigDecimal('-50'))

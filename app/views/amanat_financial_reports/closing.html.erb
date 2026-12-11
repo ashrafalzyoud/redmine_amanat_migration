@@ -1,0 +1,12 @@
+<% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
+<%= render 'amanat_migrations/project_header' %>
+<div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page" dir="rtl">
+<h3>تقرير جاهزية الإقفال المالي السنوي</h3>
+<p>تقرير للقراءة فقط: يبيّن المواقف الجاهزة للإقفال وما يعيقه. لا ينفذ إقفالاً ولا يعدّل بنوداً. <%= @report[:ready_count] %> من <%= @report[:total_count] %> جاهزة. <%= link_to 'تصدير CSV', project_amanat_closing_path(@project, format: :csv) %></p>
+<table class="list"><thead><tr><th>الموقف</th><th>المخصص</th><th>المرصود</th><th>المحال</th><th>المسدد</th><th>غير المسدد</th><th>غير المصروف</th><th>المتبقي للتسديد</th><th>جاهز</th><th>معيقات</th></tr></thead><tbody>
+<% @report[:lines].each do |l| %><tr class="<%= 'has-negative' unless l[:ready] %>"><td><%= link_to position_label(l[:row]), issue_path(l[:row][:issue]) %></td>
+<% %i[budget observed referral paid unpaid unspent outstanding].each do |k| %><td class="amanat-number"><%= money(l[k]) %></td><% end %>
+<td><%= l[:ready] ? 'نعم' : 'لا' %></td><td><%= l[:flags].map { |f| RedmineAmanatMigration::FinancialReports::FLAG_LABELS[f] }.join('، ') %></td></tr><% end %>
+<tr><th>المجموع</th><% %i[budget observed referral paid unpaid unspent outstanding].each do |k| %><th><%= money(@report[:totals][k]) %></th><% end %><th></th><th></th></tr>
+</tbody></table>
+</div>

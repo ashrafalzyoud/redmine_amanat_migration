@@ -1,6 +1,6 @@
 <div dir="rtl"><h2>مركز القيادة المالية</h2>
 <p>الموقف المالي المخزن حالياً؛ المحاكاة للقراءة فقط وليست موافقة على الصرف. لا يعاد احتساب شجرة الطلبات.</p>
-<p><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %> | <%= link_to 'الأداء', amanat_performance_path %> | <%= link_to 'متابعة التحديثات', amanat_followups_path %> | <%= link_to 'التتبع المالي', amanat_financial_trace_path %></p>
+<p><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %> | <%= link_to 'الأداء', amanat_performance_path %> | <%= link_to 'متابعة التحديثات', amanat_followups_path %> | <%= link_to 'التتبع المالي', amanat_financial_trace_path %> | <%= link_to 'مدير القواعد', amanat_rules_manager_path %></p>
 <%= form_tag amanat_command_center_path, method: :get do %>
 <%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %><%= submit_tag 'عرض' %>
 <% end %>
