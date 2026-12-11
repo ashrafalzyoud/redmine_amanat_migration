@@ -15,9 +15,24 @@ require_relative '../../lib/redmine_amanat_migration/engine'
 require_relative '../../lib/redmine_amanat_migration/journal_writer'
 require_relative '../../lib/redmine_amanat_migration/issue_patch'
 
+# This harness runs without Redmine, so it stubs the parts of the integrated
+# My Rules plugin that Engine#execute! reaches after the engine itself:
+# the workflow-suppression wrapper, and the post-commit financial refresh
+# (covered separately by amanat_unified_integration_test.rb).
+module RedmineMyRules
+  def self.with_workflows_suppressed = yield
+end unless defined?(RedmineMyRules) && RedmineMyRules.respond_to?(:with_workflows_suppressed)
+
+module RedmineAmanatMigration
+  module PostMigrationRefresh
+    def self.call(**arguments) = { status: :stubbed, **arguments }
+  end
+end unless defined?(RedmineAmanatMigration::PostMigrationRefresh)
+
 HARNESS_TABLES = %w[
   issues custom_values attachments issue_relations watchers purchase_links
   journals journal_details amanat_migration_runs amanat_migration_reversals
+  amanat_migration_financial_snapshots
 ].freeze
 
 def install_mysql_test_tables!
@@ -52,7 +67,8 @@ def install_mysql_test_tables!
     'CREATE TEMPORARY TABLE journals (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, journalized_type VARCHAR(255), journalized_id BIGINT, user_id BIGINT, notes LONGTEXT, created_on DATETIME) ENGINE=InnoDB',
     'CREATE TEMPORARY TABLE journal_details (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, journal_id BIGINT, property VARCHAR(255), prop_key VARCHAR(255), old_value LONGTEXT, `value` LONGTEXT) ENGINE=InnoDB',
     'CREATE TEMPORARY TABLE amanat_migration_runs (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, source_issue_id BIGINT, new_issue_id BIGINT, user_id BIGINT, scenario VARCHAR(255), snapshot_digest VARCHAR(255), report_json LONGTEXT, reversal_json LONGTEXT, created_at DATETIME, updated_at DATETIME, UNIQUE KEY index_harness_run_source (source_issue_id)) ENGINE=InnoDB',
-    'CREATE TEMPORARY TABLE amanat_migration_reversals (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, original_run_id BIGINT, source_issue_id BIGINT, new_issue_id BIGINT, migration_user_id BIGINT, reversed_by_user_id BIGINT, scenario VARCHAR(255), report_json LONGTEXT, reversed_at DATETIME) ENGINE=InnoDB'
+    'CREATE TEMPORARY TABLE amanat_migration_reversals (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, original_run_id BIGINT, source_issue_id BIGINT, new_issue_id BIGINT, migration_user_id BIGINT, reversed_by_user_id BIGINT, scenario VARCHAR(255), report_json LONGTEXT, reversed_at DATETIME) ENGINE=InnoDB',
+    'CREATE TEMPORARY TABLE amanat_migration_financial_snapshots (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, migration_run_id BIGINT, source_issue_id BIGINT, new_issue_id BIGINT, financial_values_json LONGTEXT, created_at DATETIME, updated_at DATETIME) ENGINE=InnoDB'
   ].each { |sql| connection.execute(sql) }
 
   # MySQL's metadata APIs may omit TEMPORARY TABLEs from SHOW TABLES. Tell
@@ -61,6 +77,13 @@ def install_mysql_test_tables!
   original_exists = connection.method(:data_source_exists?)
   connection.define_singleton_method(:data_source_exists?) do |table_name|
     HARNESS_TABLES.include?(table_name.to_s) || original_exists.call(table_name)
+  end
+
+  # information_schema does not list TEMPORARY tables either, so the primary key
+  # lookup used by verify_extra_tables! would return nothing for them.
+  original_primary_key = connection.method(:primary_key)
+  connection.define_singleton_method(:primary_key) do |table_name|
+    HARNESS_TABLES.include?(table_name.to_s) ? 'id' : original_primary_key.call(table_name)
   end
 end
 
@@ -115,6 +138,8 @@ class HarnessEngine < RedmineAmanatMigration::Engine
   def prepare!
     @financial_rules = options.fetch('item_financial_rules', {})
     @source = Issue.find(issue_id)
+    @budget_line = { id: 0, tracker_id: 0 }
+    @annual_reserve_id = nil
     @root_id = @source.root_id
     @companies = Issue.where(parent_id: issue_id).order(:id).to_a
     @payments_by_company = @companies.to_h { |c| [c.id, Issue.where(parent_id: c.id).order(:id).to_a] }

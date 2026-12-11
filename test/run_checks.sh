@@ -72,7 +72,9 @@ else
 fi
 
 if ((ruby_available == 1)); then
-  run_check "Settings ERB syntax" ruby -r erb -e 'RubyVM::InstructionSequence.compile("# encoding: utf-8\n" + ERB.new(File.read(ARGV[0], encoding: "UTF-8")).src); puts "Settings ERB syntax OK"' app/views/settings/_redmine_amanat_migration.html.erb
+  # Plain ERB cannot parse "<%= helper do %>" (Rails/Erubi block helpers), so
+  # compile a copy where block-opening output tags become plain "<% ... %>".
+  run_check "Settings ERB syntax" ruby -r erb -e 'src = File.read(ARGV[0], encoding: "UTF-8").gsub(/<%=((?:(?!%>).)*?\bdo\b(?:\s*\|[^|]*\|)?\s*)%>/m) { "<%#{$1}%>" }; RubyVM::InstructionSequence.compile("# encoding: utf-8\n" + ERB.new(src).src); puts "Settings ERB syntax OK"' app/views/settings/_redmine_amanat_migration.html.erb
   while IFS= read -r -d '' file; do
     run_check "Ruby syntax: $file" ruby -c "$file"
   done < <(find . -name '*.rb' -print0)

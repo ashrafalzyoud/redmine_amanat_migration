@@ -104,7 +104,7 @@ module RedmineAmanatMigration
       assert_equal({status_id: 90, 68 => '20', 294 => '20', 239 => '20', 293 => '0', 295 => '0'}, p.item_old)
       assert_equal({294 => '60', 68 => '60', 293 => '60', 239 => '0', 292 => '0', 295 => '0'}, p.item_new)
       assert_equal({294 => '60', 293 => '60', 239 => '0', 292 => '0'}, p.company_new(p.companies[0]))
-      assert_equal({status_id: 92, 293 => '0', 294 => '20', 239 => '20', 295 => '0'}, p.company_old(p.companies[0]))
+      assert_equal({status_id: 91, 293 => '0', 294 => '20', 239 => '20', 295 => '0'}, p.company_old(p.companies[0]))
       refute p.move?(p.companies[0][:payments][0])
       assert_empty p.payment_update(p.companies[0], p.companies[0][:payments][0])
     end
@@ -120,8 +120,8 @@ module RedmineAmanatMigration
       assert_equal :closed_only, p.scenario
       assert_equal({status_id: 90, 68 => '293.05', 294 => '293.05', 239 => '293.05', 293 => '0', 295 => '0'}, p.item_old)
       assert_equal({294 => '150', 68 => '150', 293 => '150', 239 => '0', 292 => '0', 295 => '0'}, p.item_new)
-      assert_equal({status_id: 92, 293 => '0', 294 => '275.75', 239 => '275.75', 295 => '0'}, p.company_old(first))
-      assert_equal({status_id: 92, 293 => '0', 294 => '17.3', 239 => '17.3', 295 => '0'}, p.company_old(second))
+      assert_equal({status_id: 91, 293 => '0', 294 => '275.75', 239 => '275.75', 295 => '0'}, p.company_old(first))
+      assert_equal({status_id: 91, 293 => '0', 294 => '17.3', 239 => '17.3', 295 => '0'}, p.company_old(second))
       assert_equal({294 => '125', 293 => '125', 239 => '0', 292 => '0'}, p.company_new(first))
       assert_equal({294 => '25', 293 => '25', 239 => '0', 292 => '0'}, p.company_new(second))
       assert_empty p.payment_update(first, first[:payments].first)

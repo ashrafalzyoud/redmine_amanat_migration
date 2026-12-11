@@ -34,7 +34,7 @@ unless Issue.ancestors.include?(RedmineAmanatMigration::IssuePatch)
   Issue.validate :validate_amanat_required_numbers
 end
 
-Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.13.39 my_rules=#{RedmineMyRules::BUILD_VERSION}")
+Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta5 my_rules=#{RedmineMyRules::BUILD_VERSION}")
 
 Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'

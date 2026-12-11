@@ -1,8 +1,13 @@
 # frozen_string_literal: true
 # Tests the controller's actual Save entrypoint, not just the propagation helper.
 require 'minitest/autorun'
-require 'i18n'
-require 'active_record'
+begin
+  require 'i18n'
+  require 'active_record'
+rescue LoadError => e
+  puts "SKIP amanat_controller_save_inheritance_test (#{e.message}); run through the Redmine test bundle"
+  exit 0
+end
 I18n.load_path << File.expand_path('../../config/locales/en.yml', __dir__)
 require_relative '../../lib/redmine_amanat_migration/configuration'
 require_relative '../../lib/redmine_amanat_migration/field_ids'
