@@ -5,6 +5,10 @@ module RedmineMyRules
     ROOT = File.expand_path('../..', __dir__)
     MANIFEST = YAML.load_file(File.join(ROOT, 'config', 'workflows.yml')).freeze
     SORTED_MANIFEST = MANIFEST.sort_by { |workflow| [workflow.fetch('position'), workflow.fetch('sequence')] }.freeze
+    EVENT_INDEX = SORTED_MANIFEST.flat_map do |workflow|
+      workflow.fetch('events', {}).keys.map { |event| [[workflow.fetch('observable'), event], workflow] }
+    end.group_by(&:first).transform_values { |pairs| pairs.map(&:last).freeze }.freeze
+    EMPTY_RULES = [].freeze
     TOPIC_MODULES = {
       'tenders' => :tenders,
       'advances' => :advances,
@@ -40,7 +44,7 @@ module RedmineMyRules
 
         ran = 0
         object.instance_variable_set(:@redmine_my_rules_last_run_count, 0)
-        SORTED_MANIFEST.each do |workflow|
+        EVENT_INDEX.fetch([observable, event.to_s], EMPTY_RULES).each do |workflow|
           begin
             next unless workflow.fetch('observable') == observable
             next unless workflow.fetch('events', {}).key?(event.to_s)
@@ -84,7 +88,13 @@ module RedmineMyRules
         end
       end
 
+      # Keep stored settings keys stable when files move into topic folders.
+      def settings_path(relative_path)
+        File.join('workflows', File.basename(relative_path))
+      end
+
       def script_topic(workflow, relative_path)
+        relative_path = settings_path(relative_path)
         configured_topics = Configuration.setting('workflow_script_topics') || {}
         topic = configured_topics[relative_path] || configured_topics[relative_path.to_sym]
         topic = workflow.fetch('topic', 'shared') unless TOPIC_MODULES.key?(topic.to_s)
@@ -92,6 +102,7 @@ module RedmineMyRules
       end
 
       def script_enabled?(workflow, relative_path)
+        relative_path = settings_path(relative_path)
         configured = Configuration.setting('workflow_script_enabled') || {}
         value = if configured.key?(relative_path)
                   configured[relative_path]

@@ -3,7 +3,7 @@
 require_relative 'test_helper'
 
 class AssigneeMappingTest < Minitest::Test
-  SCRIPT_PATH = File.join(PLUGIN_ROOT, 'workflows/018_الحالة_والمحال_اليه_النهائي_before_save.rb')
+  SCRIPT_PATH = File.join(PLUGIN_ROOT, 'workflows/shared/before_save/018_الحالة_والمحال_اليه_النهائي_before_save.rb')
   ROUTER = RedmineMyRules::Services::ProjectAssigneeRouter
 
   class FakeErrors

@@ -19,6 +19,16 @@ class ManifestTest < Minitest::Test
     assert_equal keys.uniq.size, keys.size
   end
 
+  def test_topic_folders_and_legacy_setting_keys
+    R::MANIFEST.each do |workflow|
+      workflow.fetch('events').each do |event, path|
+        assert_equal "workflows/#{workflow.fetch('topic')}/#{event}", File.dirname(path)
+        assert_equal "workflows/#{File.basename(path)}", R.settings_path(path)
+        assert_includes R::EVENT_INDEX.fetch([workflow.fetch('observable'), event]), workflow
+      end
+    end
+  end
+
   def test_every_script_exists_and_compiles
     R::MANIFEST.each do |workflow|
       workflow.fetch('events', {}).each_value do |relative|

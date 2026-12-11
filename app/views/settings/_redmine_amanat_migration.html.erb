@@ -21,6 +21,7 @@
 <% saved_workflow_enabled = configs['workflow_script_enabled'].is_a?(Hash) ? configs['workflow_script_enabled'] : {} %>
 <% workflow_scripts = RedmineMyRules::WorkflowRunner::MANIFEST.flat_map do |workflow| %>
   <% workflow.fetch('events', {}).map do |event, path| %>
+    <% path = RedmineMyRules::WorkflowRunner.settings_path(path) %>
     <% category = saved_workflow_topics[path] || workflow.fetch('topic', 'shared') %>
     <% category = workflow.fetch('topic', 'shared') unless workflow_topics.key?(category.to_s) %>
     <% enabled = saved_workflow_enabled.key?(path) ? saved_workflow_enabled[path].to_s == '1' : RedmineMyRules::ProjectRuleSettings::DEFAULT_WORKFLOW_KEYS.include?(workflow.fetch('key')) %>
