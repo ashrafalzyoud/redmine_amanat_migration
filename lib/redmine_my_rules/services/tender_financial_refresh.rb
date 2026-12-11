@@ -194,6 +194,60 @@ module RedmineMyRules
       # Public resolver used by migration reversal while the copied settlement
       # item still exists. The business-tree parent is the tender; this lookup
       # resolves Tracker 184 using the same configured key as the normal refresh.
+      # Capture the previous membership before changing or deleting a financial issue.
+      def self.previous_membership(issue)
+        return unless issue.persisted? && issue.project&.module_enabled?('tenders')
+        return unless refresh_trigger_tracker_ids.include?(issue.tracker_id.to_i)
+        item = settlement_item_for(issue)
+        return unless item
+        position = financial_position_for(item)
+        { tracker: issue.tracker_id, parent: issue.parent_id, item: item.id,
+          tender: item.parent_id, position: position&.id, reserve: position&.parent_id }
+      end
+
+      # Rebuild the old branch bottom-up, including empty child collections.
+      # Called inside the issue transaction; a failed write aborts the change.
+      def self.rebuild_previous_membership(context)
+        return unless context
+        tracker = context.fetch(:tracker).to_i
+        company = Issue.find_by(id: context[:parent]) if tracker == Configuration.tender_tracker_id(:payment)
+        item = Issue.find_by(id: context[:item])
+        paid = Configuration.tender_field_id(:paid)
+        referral = Configuration.tender_field_id(:referral)
+        unpaid = Configuration.tender_field_id(:unpaid)
+        submitted = Configuration.tender_field_id(:submitted)
+        observed = Configuration.tender_field_id(:observed)
+        savings = Configuration.tender_field_id(:savings)
+        if company && company.tracker_id.to_i == Configuration.tender_tracker_id(:company)
+          scope = Issue.where(parent_id: company.id, tracker_id: Configuration.tender_tracker_id(:payment))
+          total_paid = CustomValueSum.call(scope: scope.where(status_id: Configuration.id(:statuses, :paid)), field_id: paid)
+          total_submitted = CustomValueSum.call(scope: scope, field_id: submitted)
+          own_referral = FinancialMath.decimal(company.custom_field_value(referral))
+          persist_issue_values(company.id, paid => total_paid.to_s('F'), submitted => total_submitted.to_s('F'),
+                               unpaid => (own_referral - total_paid).round(3).to_s('F'))
+        end
+        item_trackers = Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust)
+        if item && item_trackers.include?(item.tracker_id.to_i) && tracker != item.tracker_id.to_i
+          scope = Issue.where(parent_id: item.id, tracker_id: Configuration.tender_tracker_id(:company))
+          totals = CustomValueSum.call_many(scope: scope, field_ids: [paid, referral, submitted])
+          own_observed = FinancialMath.decimal(item.custom_field_value(observed))
+          totals[unpaid] = totals.fetch(referral) - totals.fetch(paid)
+          totals[savings] = totals.fetch(referral).zero? ? BigDecimal('0') : own_observed - totals.fetch(referral)
+          persist_issue_values(item.id, totals.transform_values { |v| v.round(3).to_s('F') })
+        end
+        tender = Issue.find_by(id: context[:tender])
+        if tender
+          scope = Issue.where(parent_id: tender.id, tracker_id: item_trackers)
+          totals = CustomValueSum.call_many(scope: scope, field_ids: [observed, referral, paid, unpaid, submitted])
+          totals[savings] = totals.fetch(referral).zero? ? BigDecimal('0') : totals.fetch(observed) - totals.fetch(referral)
+          persist_issue_values(tender.id, totals.transform_values { |v| v.round(3).to_s('F') })
+        end
+        position = Issue.find_by(id: context[:position], tracker_id: Configuration.id(:trackers, :tender_financial_position))
+        reserve = Issue.find_by(id: context[:reserve], tracker_id: Configuration.id(:trackers, :tender_annual_reserve))
+        FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true) if position
+        FinancialPositionCalculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true) if reserve
+      end
+
       def self.financial_position_for(issue)
         return unless issue && issue.project
         return unless refresh_trigger_tracker_ids.include?(issue.tracker_id.to_i)
