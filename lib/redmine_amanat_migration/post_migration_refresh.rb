@@ -1,5 +1,6 @@
-require 'json'
 # frozen_string_literal: true
+
+require 'json'
 
 module RedmineAmanatMigration
   # Financial callbacks are bypassed by the migration's SQL based tree edits.
@@ -76,9 +77,16 @@ module RedmineAmanatMigration
       summary = { status: successful ? :success : :partial, operation: operation, results: all_results }
       Rails.logger.info("[redmine_amanat_migration][post_refresh] operation=#{operation} status=#{summary[:status]} results=#{all_results.map { |row| [row[:issue_id], row[:status]] }.inspect}")
       if record_followup && !successful
-        AmanatFinancialFollowup.create!(operation: operation, state: 'pending',
-          payload: JSON.generate(issue_ids: ids, financial_position_ids: position_ids, financial_reserve_ids: reserve_ids),
-          result: JSON.generate(summary))
+        # A completed move must stay :partial even if the follow-up row cannot
+        # be stored (for example the table is not migrated yet).
+        begin
+          AmanatFinancialFollowup.create!(operation: operation, state: 'pending',
+            payload: JSON.generate(issue_ids: ids, financial_position_ids: position_ids, financial_reserve_ids: reserve_ids),
+            result: JSON.generate(summary))
+        rescue StandardError => e
+          Rails.logger.error("[redmine_amanat_migration][post_refresh] followup_failed operation=#{operation} class=#{e.class} message=#{e.message.inspect}")
+          summary[:followup_error] = "#{e.class}: #{e.message}"
+        end
       end
       summary
     rescue StandardError => e

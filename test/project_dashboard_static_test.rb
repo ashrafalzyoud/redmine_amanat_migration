@@ -137,10 +137,10 @@ class ProjectDashboardStaticTest < Minitest::Test
     links = read('app/views/amanat_migrations/project_budget_links.html.erb')
     reserves = read('app/views/amanat_migrations/project_annual_reserves.html.erb')
     assert_includes dashboard, 'def budget_link_groups'
-    assert_includes dashboard, 'canceled = item.status_id.to_i == 22'
+    assert_includes dashboard, 'canceled = item.status_id.to_i == ITEM_CANCELED_STATUS_ID'
     assert_includes dashboard, 'eligible: !canceled && !paid'
     assert_includes links, 'ملغاة'
-    assert_includes links, 'مسددة كلياً'
+    assert_includes links, 'مسددة كليًا'
     assert_includes links, 'الموقف الإحصائي'
     assert_includes dashboard, "registry_hash('annual_reserve_fields')"
     assert_includes File.read(File.join(ROOT, 'config/ids.yml'), encoding: 'UTF-8'), "annual_total: 566"
@@ -165,10 +165,11 @@ class ProjectDashboardStaticTest < Minitest::Test
     ids = File.read(File.join(ROOT, 'config/ids.yml'), encoding: 'UTF-8')
     assert_includes ids, 'budget_work_item_class: 719'
     assert_includes ids, "budget_work_item_class: '1434'"
-    assert_includes dashboard, 'budget_work_item_ids = CustomValue.where(customized_type: \'Issue\', customized_id: items.map(&:id)'
+    assert_includes dashboard, 'ids = CustomValue.where(customized_type: \'Issue\', customized_id: items.map(&:id)'
     assert_includes view, 'amanat-link-source-row'
     assert_includes view, 'amanat-link-target-row'
-    assert_includes view, '<details class="amanat-link-details">'
+    assert_includes view, 'amanat-link-group-collapsible'
+    assert_includes view, '<details class="amanat-link-section amanat-link-collapsible">'
     assert_includes view, 'الموقف الإحصائي'
     assert_includes view, 'الوفر المالي'
   end
@@ -196,7 +197,8 @@ class ProjectDashboardStaticTest < Minitest::Test
     assert_includes view, 'row[:remaining_count]'
     assert_includes view, '#719 = 1434'
     assert_includes dashboard, 'def migration_positions'
-    assert_includes dashboard, 'budget_link_groups.map { |group| group[:source_position].id }'
+    assert_includes dashboard, 'budget_link_groups.select { |group| group[:counts][:remaining].positive? }'
+    assert_includes dashboard, '.map { |group| group[:source_position].id }.to_set'
     assert_includes controller, '@positions = dashboard.migration_positions'
     assert_includes view, 'tender_tracker_ids(:trust)'
     refute_includes view, 'amanat-migration-position-grid'

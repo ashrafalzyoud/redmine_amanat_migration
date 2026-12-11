@@ -48,6 +48,16 @@ module RedmineMyRules
   end
 end
 
+class AmanatFinancialFollowup
+  class << self
+    attr_accessor :created, :fail_with
+    def create!(attrs)
+      raise fail_with if fail_with
+      (self.created ||= []) << attrs
+    end
+  end
+end
+
 unless Time.respond_to?(:current)
   class << Time
     def current = now
@@ -59,6 +69,7 @@ require_relative '../../lib/redmine_amanat_migration/post_migration_refresh'
 
 class PostMigrationRefreshTest < Minitest::Test
   Fake = Struct.new(:name, :id, :tracker_id, :parent, :updated_columns) do
+    def parent_id = parent&.id
     def update_column(*args)
       self.updated_columns ||= []
       updated_columns << args
@@ -72,6 +83,8 @@ class PostMigrationRefreshTest < Minitest::Test
     T.calls = []
     T.behaviour = {}
     RedmineMyRules::Services::FinancialPositionCalculator.calls = []
+    AmanatFinancialFollowup.created = []
+    AmanatFinancialFollowup.fail_with = nil
   end
 
   def test_success_refreshes_every_issue_once_in_order
@@ -99,6 +112,21 @@ class PostMigrationRefreshTest < Minitest::Test
   def test_non_success_service_status_is_partial
     T.behaviour = { new_item: :skipped }
     assert_equal :partial, P.call(issue_ids: [1, 2], operation: 'migration')[:status]
+  end
+
+  def test_failure_records_a_pending_followup
+    T.behaviour = { source: :raise }
+    P.call(issue_ids: [1, 2], operation: 'migration')
+    assert_equal 1, AmanatFinancialFollowup.created.size
+    assert_equal 'pending', AmanatFinancialFollowup.created.first[:state]
+  end
+
+  def test_followup_storage_failure_keeps_partial_status
+    T.behaviour = { source: :raise }
+    AmanatFinancialFollowup.fail_with = RuntimeError.new('table missing')
+    out = P.call(issue_ids: [1, 2], operation: 'migration')
+    assert_equal :partial, out[:status]
+    assert_includes out[:followup_error], 'table missing'
   end
 
   def test_tender_refresh_keeps_source_issue_in_order
