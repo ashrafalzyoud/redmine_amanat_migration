@@ -40,7 +40,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'
   author 'Nader Al-Smadi, Hussien Daradkeh & Ashraf Alzyoud'
   description 'Unified Amanat migration and project-selectable workflow rules.'
-  version '0.13.39'
+  version '0.14.0.beta5'
   requires_redmine version_or_higher: '5.0.0'
 
   settings default: {
@@ -51,7 +51,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
     'company_tracker_id' => '', 'payment_tracker_id' => '',
     'item_migrated_status_id' => '',
     'company_fully_paid_status_id' => '', 'closed_payment_status_ids' => '',
-    'workflow_script_topics' => {}, 'workflow_script_enabled' => {},
+    'financial_delta_updates' => '0', 'cached_budget_validation' => '0', 'selective_financial_refresh' => '0', 'performance_monitor' => '0', 'workflow_script_topics' => {}, 'workflow_script_enabled' => {},
     'admin_only' => '0', 'enabled' => '0', 'copy_watchers' => '1',
     'extra_issue_link_tables' => '', 'max_tree_nodes' => '10000',
     'amanat_work_type_mode' => 'tracker',
@@ -64,6 +64,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
     'field_id_number_commitment' => '418'
   }, partial: 'settings/redmine_amanat_migration'
 
+  menu :admin_menu, :amanat_command_center, { controller: 'amanat_command_center', action: 'index' }, caption: 'مركز القيادة المالية'
   project_module :amanat_migration do
     permission :view_amanat_migration_dashboard,
                { amanat_migrations: %i[project_entry project_dashboard project_financial project_financial_alerts project_statistics project_budget_links project_annual_reserves refresh_position refresh_all_positions] }, require: :member

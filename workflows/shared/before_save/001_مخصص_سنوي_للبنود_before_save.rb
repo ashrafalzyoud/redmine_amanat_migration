@@ -7,17 +7,24 @@ observed_field = RedmineMyRules::Configuration.tender_field_id(:observed)
 position_tracker_id = RedmineMyRules::Configuration.id(:trackers, :tender_financial_position)
 tracker_type_field = RedmineMyRules::Configuration.id(:fields, :tender_tracker_type)
 reserve_amount_field = RedmineMyRules::Configuration.id(:fields, :reserve_amount)
-b = Issue.joins(:custom_values).where(tracker_id: position_tracker_id,project_id: self.project_id,custom_values: {custom_field_id: tracker_type_field, value:@track}).first.try(:custom_field_value, reserve_amount_field).to_f.round(3)
+position_issue = Issue.joins(:custom_values).where(tracker_id: position_tracker_id,project_id: self.project_id,custom_values: {custom_field_id: tracker_type_field, value:@track}).first
+b = position_issue.try(:custom_field_value, reserve_amount_field).to_f.round(3)
 if (b == 0 && @new != 0) 
 errors.add(:base,"  يرجى التأكد من وجود مخصص سنوي والتنسيق مع شعبة السيطرة المالية ")
 elsif  @issue.custom_field_value(observed_field).to_f != 0.0 && (@new != @old)
 
 if new_record? && @new != 0.0
+a = RedmineMyRules::Services::BudgetBalance.projected_total(issue: self, position: position_issue, observed_field: observed_field)
+if a.nil?
 a = RedmineMyRules::Services::CustomValueSum.call(scope: Issue.where(:tracker_id=> self.tracker_id,:project_id=> self.project_id), field_id: observed_field).to_f.round(3)
 a += @issue.custom_field_value(observed_field).to_f
+end
 elsif (@new != @old)
+a = RedmineMyRules::Services::BudgetBalance.projected_total(issue: self, position: position_issue, observed_field: observed_field)
+if a.nil?
 a = RedmineMyRules::Services::CustomValueSum.call(scope: Issue.where(:tracker_id=> self.tracker_id,:project_id=> self.project_id), field_id: observed_field).to_f.round(3)
 a += (@issue.custom_field_value(observed_field).to_f - custom_value_for(observed_field).try(&:value_was).to_f).to_f
+end
 end
 
 self.custom_field_values = { 66=> a}

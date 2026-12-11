@@ -1,0 +1,10 @@
+<div dir="rtl">
+<h2>مراقبة أداء قواعد سير العمل</h2>
+<p>إحصائيات تراكمية للعمال المحليين (Passenger) الذين نشروا قياسات خلال الساعة الماضية؛ تُنشر القياسات عند التنفيذ بفاصل خمس ثوانٍ على الأقل. لا تتضمن بيانات مالية أو أسماء مستخدمين.</p>
+<p>عند تفعيل المراقبة من إعدادات الإضافة تظهر القواعد المنفذة هنا.</p>
+<table class="list"><thead><tr><th>القاعدة</th><th>عدد التنفيذ</th><th>الإخفاقات</th><th>المتوسط (ms)</th><th>الأقصى (ms)</th></tr></thead><tbody>
+<% @rows.each do |name, row| %>
+<tr><td><%= h(name) %></td><td><%= row[:count] %></td><td><%= row[:failures] %></td><td><%= row[:total_ms].to_f.fdiv(row[:count]).round(2) %></td><td><%= row[:max_ms] %></td></tr>
+<% end %>
+</tbody></table>
+</div>

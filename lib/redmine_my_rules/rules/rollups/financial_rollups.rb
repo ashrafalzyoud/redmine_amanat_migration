@@ -73,9 +73,9 @@ module RedmineMyRules
           savings = Configuration.tender_field_id(:savings)
           field_ids = [observed, referral, paid, unpaid, submitted, savings]
 
-          own = stored_financial_values(issue.id, [observed, referral]).transform_values(&:to_f)
-          own_observed = own.fetch(observed, 0.0)
-          own_referral = own.fetch(referral, 0.0)
+          own = stored_financial_values(issue.id, [observed, referral]).transform_values { |value| Services::FinancialMath.decimal(value) }
+          own_observed = own.fetch(observed, BigDecimal('0'))
+          own_referral = own.fetch(referral, BigDecimal('0'))
           issue_savings = own_referral.zero? ? 0 : own_observed - own_referral
 
           children = Issue.where(parent_id: issue.parent_id,
@@ -230,7 +230,7 @@ module RedmineMyRules
           updates.filter_map do |field_id, expected|
             expected_text = Services::FinancialMath.stored_value(expected)
             actual = stored[field_id]
-            next if actual.nil? && expected.to_f.zero?
+            next if actual.nil? && Services::FinancialMath.decimal(expected).zero?
             next if Services::FinancialMath.same_numeric_value?(actual, expected_text)
 
             { workflow: rule[:workflow], parent_id: parent.id, level: level + 1, field_id: field_id,
@@ -252,7 +252,7 @@ module RedmineMyRules
                                 when :copy then source_value
                                 when :total_minus then total - source_value
                                 # savings: 0 when there is no referral, otherwise observed - referral
-                                when :savings then total.to_f.zero? ? 0.0 : source_value - total
+                                when :savings then total.zero? ? BigDecimal('0') : source_value - total
                                 else source_value - total
                                 end
           end
@@ -260,8 +260,7 @@ module RedmineMyRules
         end
 
         def self.numeric_value(issue, field_id)
-          CustomValue.where(customized_type: 'Issue', customized_id: issue.id, custom_field_id: field_id)
-                     .pick(:value).to_f
+          Services::FinancialMath.decimal(CustomValue.where(customized_type: 'Issue', customized_id: issue.id, custom_field_id: field_id).pick(:value))
         end
         private_class_method :numeric_value
 

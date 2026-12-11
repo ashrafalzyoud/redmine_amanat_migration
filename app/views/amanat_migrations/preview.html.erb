@@ -28,6 +28,16 @@
   </section>
 
   <section class="amanat-section">
+    <h3>محاكاة الأثر المالي للبند</h3>
+    <p>الأرقام من خطة الترحيل نفسها؛ المواقف والمخصصات تعاد تسويتها بعد التنفيذ.</p>
+    <table class="list"><thead><tr><th>الحقل</th><th>قبل</th><th>المصدر بعد</th><th>الأمانات بعد</th></tr></thead><tbody>
+    <% RedmineMyRules::Services::TenderFinancialRefresh::FIELD_ROLES.each do |role| %>
+      <% field = RedmineMyRules::Configuration.tender_field_id(role) %>
+      <% before = @summary.fetch(:old_item_fields_before, {}).fetch(field, @issue.custom_field_value(field)) %>
+      <tr><td><%= h migration_preview_field_name(field) %></td><td><%= h before %></td><td><%= h @summary.fetch(:old_item_changes, {}).fetch(field, before) %></td><td><%= h @summary.fetch(:new_item_changes, {}).fetch(field, before) %></td></tr>
+    <% end %></tbody></table>
+  </section>
+  <section class="amanat-section">
     <h3>1. البند</h3>
     <table class="list amanat-table amanat-preview-table">
       <thead><tr><th>السجل</th><th>الإجراء</th><th>الحالة قبل الترحيل</th><th>الحالة بعد الترحيل</th><th>الحقول التي ستتغير</th></tr></thead>

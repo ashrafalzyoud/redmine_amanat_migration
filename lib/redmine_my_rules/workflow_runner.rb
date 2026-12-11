@@ -5,6 +5,10 @@ module RedmineMyRules
     ROOT = File.expand_path('../..', __dir__)
     MANIFEST = YAML.load_file(File.join(ROOT, 'config', 'workflows.yml')).freeze
     SORTED_MANIFEST = MANIFEST.sort_by { |workflow| [workflow.fetch('position'), workflow.fetch('sequence')] }.freeze
+    EVENT_INDEX = SORTED_MANIFEST.flat_map do |workflow|
+      workflow.fetch('events', {}).keys.map { |event| [[workflow.fetch('observable'), event], workflow] }
+    end.group_by(&:first).transform_values { |pairs| pairs.map(&:last).freeze }.freeze
+    EMPTY_RULES = [].freeze
     TOPIC_MODULES = {
       'tenders' => :tenders,
       'advances' => :advances,
@@ -40,7 +44,7 @@ module RedmineMyRules
 
         ran = 0
         object.instance_variable_set(:@redmine_my_rules_last_run_count, 0)
-        SORTED_MANIFEST.each do |workflow|
+        EVENT_INDEX.fetch([observable, event.to_s], EMPTY_RULES).each do |workflow|
           begin
             next unless workflow.fetch('observable') == observable
             next unless workflow.fetch('events', {}).key?(event.to_s)
@@ -49,6 +53,8 @@ module RedmineMyRules
             next unless script_enabled?(workflow, relative_path)
             next unless enabled_for_project?(workflow, object, topic: script_topic(workflow, relative_path))
 
+            started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+            rule_success = false
             ran += 1
             object.instance_variable_set(:@redmine_my_rules_last_run_count, ran)
             if observable == 'issue' && event.to_s == 'after_save' && ROLLUP_WORKFLOWS.include?(workflow.fetch('name')) &&
@@ -59,15 +65,23 @@ module RedmineMyRules
             if observable == 'issue' && event.to_s == 'before_save' &&
                Services::FinancialPositionCalculator.handles?(workflow.fetch('name'))
               Services::FinancialPositionCalculator.call(object, workflow.fetch('name'))
+              rule_success = object.errors.empty?
               next
             end
 
             object.instance_variable_set("@#{observable}", object)
             execute_script(object, SCRIPT_SOURCES.fetch(path), path)
+            rule_success = !object.respond_to?(:errors) || object.errors.empty?
           rescue StandardError, ScriptError => e
             Rails.logger.error("[redmine_my_rules] #{workflow['name']} (#{observable}.#{event}) on ##{object.id}: #{e.class}: #{e.message}\n#{e.backtrace&.join("\n")}")
             object.errors.add(:base, "تعذر تنفيذ القاعدة «#{workflow['name']}»: #{e.message}") if object.respond_to?(:errors)
             return false
+          ensure
+            if started_at && defined?(Services::PerformanceMonitor)
+              elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at) * 1000).round
+              Services::PerformanceMonitor.record(workflow.fetch('name'), elapsed, rule_success)
+            end
+            started_at = nil
           end
         end
 
@@ -84,7 +98,13 @@ module RedmineMyRules
         end
       end
 
+      # Keep stored settings keys stable when files move into topic folders.
+      def settings_path(relative_path)
+        File.join('workflows', File.basename(relative_path))
+      end
+
       def script_topic(workflow, relative_path)
+        relative_path = settings_path(relative_path)
         configured_topics = Configuration.setting('workflow_script_topics') || {}
         topic = configured_topics[relative_path] || configured_topics[relative_path.to_sym]
         topic = workflow.fetch('topic', 'shared') unless TOPIC_MODULES.key?(topic.to_s)
@@ -92,6 +112,7 @@ module RedmineMyRules
       end
 
       def script_enabled?(workflow, relative_path)
+        relative_path = settings_path(relative_path)
         configured = Configuration.setting('workflow_script_enabled') || {}
         value = if configured.key?(relative_path)
                   configured[relative_path]

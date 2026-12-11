@@ -253,7 +253,7 @@
       398
     ],
     "events": {
-      "before_save": "workflows/001_مخصص_سنوي_للبنود_before_save.rb"
+      "before_save": "workflows/shared/before_save/001_مخصص_سنوي_للبنود_before_save.rb"
     }
   },
   {
@@ -526,7 +526,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/002_توارث_الابن_من_الاب_before_save.rb"
+      "before_save": "workflows/shared/before_save/002_توارث_الابن_من_الاب_before_save.rb"
     }
   },
   {
@@ -798,7 +798,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/002_مخصص_سنوي_الامانات_before_save.rb"
+      "before_save": "workflows/shared/before_save/002_مخصص_سنوي_الامانات_before_save.rb"
     }
   },
   {
@@ -1049,7 +1049,7 @@
       311
     ],
     "events": {
-      "before_save": "workflows/003_هيكلية_العامة_للموقف_المالي_before_save.rb"
+      "before_save": "workflows/shared/before_save/003_هيكلية_العامة_للموقف_المالي_before_save.rb"
     }
   },
   {
@@ -1144,7 +1144,7 @@
       288
     ],
     "events": {
-      "before_save": "workflows/004_هيكلية_العطاءات_الجديدة_before_save.rb"
+      "before_save": "workflows/tenders/before_save/004_هيكلية_العطاءات_الجديدة_before_save.rb"
     }
   },
   {
@@ -1205,7 +1205,7 @@
       434
     ],
     "events": {
-      "after_save": "workflows/005_طريقة_احتساب_احالة_السلف_after_save.rb"
+      "after_save": "workflows/advances/after_save/005_طريقة_احتساب_احالة_السلف_after_save.rb"
     }
   },
   {
@@ -1266,7 +1266,7 @@
       434
     ],
     "events": {
-      "after_save": "workflows/006_طريقة_احتساب_مسدد_السلف_after_save.rb"
+      "after_save": "workflows/advances/after_save/006_طريقة_احتساب_مسدد_السلف_after_save.rb"
     }
   },
   {
@@ -1361,7 +1361,7 @@
       288
     ],
     "events": {
-      "after_save": "workflows/007_طريقة_احتساب_احالة_العطاء_after_save.rb"
+      "after_save": "workflows/tenders/after_save/007_طريقة_احتساب_احالة_العطاء_after_save.rb"
     }
   },
   {
@@ -1458,7 +1458,7 @@
       288
     ],
     "events": {
-      "after_save": "workflows/008_طريقة_احتساب_مسدد_العطاءات_after_save.rb"
+      "after_save": "workflows/tenders/after_save/008_طريقة_احتساب_مسدد_العطاءات_after_save.rb"
     }
   },
   {
@@ -1519,7 +1519,7 @@
       434
     ],
     "events": {
-      "before_save": "workflows/009_هيكلية_السلف_before_save.rb"
+      "before_save": "workflows/advances/before_save/009_هيكلية_السلف_before_save.rb"
     }
   },
   {
@@ -1641,7 +1641,7 @@
       404
     ],
     "events": {
-      "after_save": "workflows/009_طريقة_احتساب_فاتورة_الشراء_المباشر_after_save.rb"
+      "after_save": "workflows/direct_purchase/after_save/009_طريقة_احتساب_فاتورة_الشراء_المباشر_after_save.rb"
     }
   },
   {
@@ -1764,7 +1764,7 @@
       311
     ],
     "events": {
-      "before_save": "workflows/010_هيكلية_الشراء_المباشر_before_save.rb"
+      "before_save": "workflows/direct_purchase/before_save/010_هيكلية_الشراء_المباشر_before_save.rb"
     }
   },
   {
@@ -2093,7 +2093,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/014_تحديث_تاريخ_البداية_والنهاية_before_save.rb"
+      "before_save": "workflows/shared/before_save/014_تحديث_تاريخ_البداية_والنهاية_before_save.rb"
     }
   },
   {
@@ -2424,7 +2424,7 @@
       394
     ],
     "events": {
-      "after_save": "workflows/015_watcher_after_save.rb"
+      "after_save": "workflows/shared/after_save/015_watcher_after_save.rb"
     }
   },
   {
@@ -2520,7 +2520,7 @@
       288
     ],
     "events": {
-      "before_save": "workflows/017_مسجات_تجاوز_دفعة_عطاءات_before_save.rb"
+      "before_save": "workflows/tenders/before_save/017_مسجات_تجاوز_دفعة_عطاءات_before_save.rb"
     }
   },
   {
@@ -2762,7 +2762,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/018_الحالة_والمحال_اليه_النهائي_before_save.rb"
+      "before_save": "workflows/shared/before_save/018_الحالة_والمحال_اليه_النهائي_before_save.rb"
     }
   },
   {
@@ -2817,7 +2817,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/019_القيمة_المرصودة_before_save.rb"
+      "before_save": "workflows/shared/before_save/019_القيمة_المرصودة_before_save.rb"
     }
   },
   {
@@ -2878,7 +2878,7 @@
       434
     ],
     "events": {
-      "after_save": "workflows/020_طريقة_مرفوع_للتسديد_للسلف_after_save.rb"
+      "after_save": "workflows/advances/after_save/020_طريقة_مرفوع_للتسديد_للسلف_after_save.rb"
     }
   },
   {
@@ -2998,7 +2998,7 @@
       404
     ],
     "events": {
-      "after_save": "workflows/021_طريقة_مرفوع_للتسديد_مباشر_after_save.rb"
+      "after_save": "workflows/direct_purchase/after_save/021_طريقة_مرفوع_للتسديد_مباشر_after_save.rb"
     }
   },
   {
@@ -3093,7 +3093,7 @@
       288
     ],
     "events": {
-      "after_save": "workflows/022_طريقة_مرفوع_تسديد_عطاءات_after_save.rb"
+      "after_save": "workflows/tenders/after_save/022_طريقة_مرفوع_تسديد_عطاءات_after_save.rb"
     }
   },
   {
@@ -3149,7 +3149,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/023_هيكلية_شعب_المشتريات_before_save.rb"
+      "before_save": "workflows/direct_purchase/before_save/023_هيكلية_شعب_المشتريات_before_save.rb"
     }
   },
   {
@@ -3210,7 +3210,7 @@
       434
     ],
     "events": {
-      "before_save": "workflows/024_تدقيق_مبالغ_السلف_لعدم_التجاوز_before_save.rb"
+      "before_save": "workflows/advances/before_save/024_تدقيق_مبالغ_السلف_لعدم_التجاوز_before_save.rb"
     }
   },
   {
@@ -3330,7 +3330,7 @@
       404
     ],
     "events": {
-      "before_save": "workflows/025_تدقيق_مبالغ_الشراء_المباشر_لعدم_التجاوز_before_save.rb"
+      "before_save": "workflows/direct_purchase/before_save/025_تدقيق_مبالغ_الشراء_المباشر_لعدم_التجاوز_before_save.rb"
     }
   },
   {
@@ -3391,7 +3391,7 @@
       434
     ],
     "events": {
-      "before_save": "workflows/026_تسديد_كلي_بنود_التسديد_للسلف_before_save.rb"
+      "before_save": "workflows/advances/before_save/026_تسديد_كلي_بنود_التسديد_للسلف_before_save.rb"
     }
   },
   {
@@ -3511,7 +3511,7 @@
       404
     ],
     "events": {
-      "before_save": "workflows/027_تسديد_كلي_شراء_مباشر_before_save.rb"
+      "before_save": "workflows/direct_purchase/before_save/027_تسديد_كلي_شراء_مباشر_before_save.rb"
     }
   },
   {
@@ -3530,7 +3530,7 @@
       437
     ],
     "events": {
-      "before_save": "workflows/028_عدد_العقود_before_save.rb"
+      "before_save": "workflows/shared/before_save/028_عدد_العقود_before_save.rb"
     }
   },
   {
@@ -3575,7 +3575,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/029_حساب_موقف_مالي_عطاءات_before_save.rb"
+      "before_save": "workflows/tenders/before_save/029_حساب_موقف_مالي_عطاءات_before_save.rb"
     }
   },
   {
@@ -3703,7 +3703,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/030_الغير_مسدد_والمسدد_تعبئة_الحقول_before_save.rb"
+      "before_save": "workflows/shared/before_save/030_الغير_مسدد_والمسدد_تعبئة_الحقول_before_save.rb"
     }
   },
   {
@@ -3798,7 +3798,7 @@
       288
     ],
     "events": {
-      "before_save": "workflows/031_معلومات_الشركات_before_save.rb"
+      "before_save": "workflows/tenders/before_save/031_معلومات_الشركات_before_save.rb"
     }
   },
   {
@@ -4155,7 +4155,7 @@
       387
     ],
     "events": {
-      "before_save": "workflows/032_حساب_المخصص_السنوي_الاجمالي_before_save.rb"
+      "before_save": "workflows/shared/before_save/032_حساب_المخصص_السنوي_الاجمالي_before_save.rb"
     }
   },
   {
@@ -4502,7 +4502,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/034_وصف_بند_الامانة_before_save.rb"
+      "before_save": "workflows/shared/before_save/034_وصف_بند_الامانة_before_save.rb"
     }
   },
   {
@@ -4584,7 +4584,7 @@
       387
     ],
     "events": {
-      "before_save": "workflows/035_عدم_تكرار_المخصص_السنوي_الاجمالي_before_save.rb"
+      "before_save": "workflows/shared/before_save/035_عدم_تكرار_المخصص_السنوي_الاجمالي_before_save.rb"
     }
   },
   {
@@ -4601,7 +4601,7 @@
       446
     ],
     "events": {
-      "before_save": "workflows/036_هيكلية_لجنة_مراجعة_شكاوي_الشراء_before_save.rb"
+      "before_save": "workflows/tenders/before_save/036_هيكلية_لجنة_مراجعة_شكاوي_الشراء_before_save.rb"
     }
   },
   {
@@ -4648,7 +4648,7 @@
       402
     ],
     "events": {
-      "before_save": "workflows/037_الحالة_والمحال_اليه_ابنية_before_save.rb"
+      "before_save": "workflows/shared/before_save/037_الحالة_والمحال_اليه_ابنية_before_save.rb"
     }
   },
   {
@@ -4743,7 +4743,7 @@
       283
     ],
     "events": {
-      "before_save": "workflows/038_التحقق_المالي_للتسديد_والأمانات_والشركات_والدفعات_before_save.rb"
+      "before_save": "workflows/tenders/before_save/038_التحقق_المالي_للتسديد_والأمانات_والشركات_والدفعات_before_save.rb"
     }
   },
   {
@@ -4796,7 +4796,7 @@
       213
     ],
     "events": {
-      "before_save": "workflows/039_موقف_مالي_إدارة_إجمالي_before_save.rb"
+      "before_save": "workflows/shared/before_save/039_موقف_مالي_إدارة_إجمالي_before_save.rb"
     }
   },
   {
@@ -4813,7 +4813,7 @@
       378
     ],
     "events": {
-      "before_save": "workflows/040_موقف_مالي_عطاءات_إجمالي_before_save.rb"
+      "before_save": "workflows/tenders/before_save/040_موقف_مالي_عطاءات_إجمالي_before_save.rb"
     }
   },
   {
@@ -4831,7 +4831,7 @@
       274
     ],
     "events": {
-      "before_save": "workflows/041_موقف_مالي_مواد_before_save.rb"
+      "before_save": "workflows/shared/before_save/041_موقف_مالي_مواد_before_save.rb"
     }
   },
   {
@@ -4904,7 +4904,7 @@
       288
     ],
     "events": {
-      "before_save": "workflows/042_payment_before_save.rb"
+      "before_save": "workflows/shared/before_save/042_payment_before_save.rb"
     }
   },
   {
@@ -5125,7 +5125,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/043_تطابق_المبلغ_المسدد_مع_المبلغ_المرفوع_للتسديد_before_save.rb"
+      "before_save": "workflows/shared/before_save/043_تطابق_المبلغ_المسدد_مع_المبلغ_المرفوع_للتسديد_before_save.rb"
     }
   },
   {
@@ -5400,7 +5400,7 @@
       394
     ],
     "events": {
-      "before_save": "workflows/044_تصفير_الحقول_للالغاء_before_save.rb"
+      "before_save": "workflows/shared/before_save/044_تصفير_الحقول_للالغاء_before_save.rb"
     }
   },
   {
@@ -5461,8 +5461,8 @@
       434
     ],
     "events": {
-      "before_save": "workflows/046_سلف_وصل_مقبوضات_before_save.rb",
-      "after_save": "workflows/046_سلف_وصل_مقبوضات_after_save.rb"
+      "before_save": "workflows/advances/before_save/046_سلف_وصل_مقبوضات_before_save.rb",
+      "after_save": "workflows/advances/after_save/046_سلف_وصل_مقبوضات_after_save.rb"
     }
   },
   {
@@ -5523,7 +5523,7 @@
       434
     ],
     "events": {
-      "after_save": "workflows/047_قيمة_السلفة_after_save.rb"
+      "after_save": "workflows/advances/after_save/047_قيمة_السلفة_after_save.rb"
     }
   },
   {
@@ -5619,7 +5619,7 @@
       288
     ],
     "events": {
-      "after_save": "workflows/048_add_watcher_auto_after_save.rb"
+      "after_save": "workflows/shared/after_save/048_add_watcher_auto_after_save.rb"
     }
   },
   {
@@ -5724,8 +5724,8 @@
       288
     ],
     "events": {
-      "before_save": "workflows/139_invoice_before_save.rb",
-      "after_save": "workflows/139_invoice_after_save.rb"
+      "before_save": "workflows/direct_purchase/before_save/139_invoice_before_save.rb",
+      "after_save": "workflows/direct_purchase/after_save/139_invoice_after_save.rb"
     }
   },
   {
@@ -5744,7 +5744,7 @@
       420
     ],
     "events": {
-      "before_save": "workflows/140_ارزاق_تحويل_المحال_اليه_لقسم_الولاء_before_save.rb"
+      "before_save": "workflows/shared/before_save/140_ارزاق_تحويل_المحال_اليه_لقسم_الولاء_before_save.rb"
     }
   },
   {
@@ -5780,7 +5780,7 @@
       288
     ],
     "events": {
-      "before_save": "workflows/141_حاله_العطاء_لبند_التسديد_before_save.rb"
+      "before_save": "workflows/tenders/before_save/141_حاله_العطاء_لبند_التسديد_before_save.rb"
     }
   },
   {
@@ -5808,7 +5808,7 @@
       260
     ],
     "events": {
-      "before_save": "workflows/142_هيكلية_المرحلة_الثانية_المستودعات_before_save.rb"
+      "before_save": "workflows/shared/before_save/142_هيكلية_المرحلة_الثانية_المستودعات_before_save.rb"
     }
   },
   {
@@ -6217,7 +6217,7 @@
       464
     ],
     "events": {
-      "before_save": "workflows/144_حساب_الموقف_المالي_جديد_1_before_save.rb"
+      "before_save": "workflows/shared/before_save/144_حساب_الموقف_المالي_جديد_1_before_save.rb"
     }
   },
   {
@@ -6241,7 +6241,7 @@
       282
     ],
     "events": {
-      "before_save": "workflows/145_خلاصة_طلب_شراء_لللادارة_فقط_before_save.rb"
+      "before_save": "workflows/shared/before_save/145_خلاصة_طلب_شراء_لللادارة_فقط_before_save.rb"
     }
   },
   {
@@ -6583,8 +6583,8 @@
       276
     ],
     "events": {
-      "before_save": "workflows/148_ربط_مخصص_بموقف_مالي_before_save.rb",
-      "after_save": "workflows/148_ربط_مخصص_بموقف_مالي_after_save.rb"
+      "before_save": "workflows/shared/before_save/148_ربط_مخصص_بموقف_مالي_before_save.rb",
+      "after_save": "workflows/shared/after_save/148_ربط_مخصص_بموقف_مالي_after_save.rb"
     }
   },
   {
@@ -6597,7 +6597,7 @@
     "for_all": false,
     "source_projects": [],
     "events": {
-      "before_save": "workflows/149_حجم_الملفات_before_save.rb"
+      "before_save": "workflows/shared/before_save/149_حجم_الملفات_before_save.rb"
     }
   },
   {
@@ -6635,7 +6635,7 @@
       295
     ],
     "events": {
-      "before_save": "workflows/150_مشاهدة_العطاءات_المركزية_before_save.rb"
+      "before_save": "workflows/tenders/before_save/150_مشاهدة_العطاءات_المركزية_before_save.rb"
     }
   },
   {
@@ -6648,7 +6648,7 @@
     "for_all": true,
     "source_projects": [],
     "events": {
-      "before_save": "workflows/151_صلاحيات_الشركات_before_save.rb"
+      "before_save": "workflows/shared/before_save/151_صلاحيات_الشركات_before_save.rb"
     }
   }
 ]

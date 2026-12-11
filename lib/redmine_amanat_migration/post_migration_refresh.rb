@@ -1,3 +1,4 @@
+require 'json'
 # frozen_string_literal: true
 
 module RedmineAmanatMigration
@@ -7,7 +8,7 @@ module RedmineAmanatMigration
   module PostMigrationRefresh
     module_function
 
-    def call(issue_ids:, operation:, financial_position_ids: [], financial_reserve_ids: {})
+    def call(issue_ids:, operation:, financial_position_ids: [], financial_reserve_ids: {}, record_followup: true)
       ids = Array(issue_ids).filter_map { |id| Integer(id, exception: false) }.select(&:positive?).uniq
       results = ids.map do |id|
         issue = Issue.find_by(id: id)
@@ -51,7 +52,10 @@ module RedmineAmanatMigration
         end
         if reserve
           if position.parent_id.to_i != reserve.id.to_i
-            position.update_columns(parent_id: reserve.id, updated_on: Time.current)
+            RedmineMyRules.with_workflows_suppressed do
+              position.parent_issue_id = reserve.id
+              position.save!
+            end
             position.reload
           end
           calculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true)
@@ -71,6 +75,11 @@ module RedmineAmanatMigration
       successful = all_results.all? { |row| row[:status] == :success || expected_noop_statuses.include?(row[:status]) }
       summary = { status: successful ? :success : :partial, operation: operation, results: all_results }
       Rails.logger.info("[redmine_amanat_migration][post_refresh] operation=#{operation} status=#{summary[:status]} results=#{all_results.map { |row| [row[:issue_id], row[:status]] }.inspect}")
+      if record_followup && !successful
+        AmanatFinancialFollowup.create!(operation: operation, state: 'pending',
+          payload: JSON.generate(issue_ids: ids, financial_position_ids: position_ids, financial_reserve_ids: reserve_ids),
+          result: JSON.generate(summary))
+      end
       summary
     rescue StandardError => e
       Rails.logger.error("[redmine_amanat_migration][post_refresh] operation=#{operation} class=#{e.class} message=#{e.message.inspect}")

@@ -1,0 +1,28 @@
+<div dir="rtl"><h2>مركز القيادة المالية</h2>
+<p>الموقف المالي المخزن حالياً؛ المحاكاة للقراءة فقط وليست موافقة على الصرف. لا يعاد احتساب شجرة الطلبات.</p>
+<p><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %> | <%= link_to 'الأداء', amanat_performance_path %> | <%= link_to 'متابعة التحديثات', amanat_followups_path %> | <%= link_to 'التتبع المالي', amanat_financial_trace_path %></p>
+<%= form_tag amanat_command_center_path, method: :get do %>
+<%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %><%= submit_tag 'عرض' %>
+<% end %>
+<p>عدد المواقف: <%= number_with_delimiter(@count) %></p>
+<table class="list"><thead><tr><th>الموقف</th><th>المخصص (454)</th><th>المرصود (456)</th><th>المتبقي (468)</th><th>التراكر (448)</th><th>المفتاح (541)</th><th>محاكاة</th></tr></thead><tbody>
+<% @rows.each do |issue| %><tr><td><%= link_to_issue issue %></td><% @field_ids.each do |id| %><td><%= @values.fetch(issue.id, {}).fetch(id, nil)&.value.presence || '—' %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, page: @page, position_id: issue.id) %></td></tr><% end %>
+</tbody></table>
+<%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, page: @page - 1) if @page > 1 %>
+<%= link_to 'التالي', amanat_command_center_path(project_id: @project_id, page: @page + 1) if @next_page %>
+<% if @position %><div class="box"><h3>محاكاة احتياج إضافي للموقف #<%= @position.id %></h3>
+<%= form_tag amanat_command_center_path, method: :get do %>
+<%= hidden_field_tag :project_id, @project_id %><%= hidden_field_tag :page, @page %><%= hidden_field_tag :position_id, @position.id %>
+<%= text_field_tag :amount, params[:amount], placeholder: 'المبلغ الإضافي' %><%= submit_tag 'محاكاة' %>
+<% end %>
+<% if @after %><p>المتبقي المتوقع: <strong><%= @after.to_s('F') %></strong> — <%= @after.negative? ? 'تجاوز المخصص' : 'ضمن الرصيد الظاهر' %></p><% elsif params[:amount].present? %><p>لا يمكن المحاكاة: تحقق من المبلغ وحقل المتبقي.</p><% end %></div><% end %>
+</div>
+
+<div dir="rtl"><h3>مؤشرات الرصيد المالي</h3>
+<p>مواقف برصيد سالب: <strong><%= @negative %></strong></p>
+<table class="list"><thead><tr><th>الحقل</th><th>المجموع المخزن</th></tr></thead><tbody>
+<% {454 => 'المخصص', 456 => 'المرصود', 458 => 'المحال', 459 => 'المسدد', 460 => 'غير المسدد', 468 => 'المتبقي', 488 => 'المرفوع'}.each do |id, label| %><tr><td><%= label %></td><td><%= number_with_delimiter(@totals.fetch(id, 0).to_d.to_s('F')) %></td></tr><% end %></tbody></table>
+<h3>محلل قواعد سير العمل</h3><p>المراجع الرقمية المباشرة فقط؛ الاشتراك في حقل لا يثبت تعارضاً.</p>
+<p><%= @shared_fields.sort.map { |id, count| "##{id} (#{count})" }.join('، ') %></p>
+<table class="list"><thead><tr><th>القاعدة</th><th>الحدث</th><th>المجلد</th><th>مفعلة عالمياً</th><th>الحقول</th></tr></thead><tbody>
+<% @rules.each do |name, event, topic, enabled, fields| %><tr><td><%= name %></td><td><%= event %></td><td><%= topic %></td><td><%= enabled ? 'نعم' : 'لا' %></td><td><%= fields.join('، ') %></td></tr><% end %></tbody></table></div>

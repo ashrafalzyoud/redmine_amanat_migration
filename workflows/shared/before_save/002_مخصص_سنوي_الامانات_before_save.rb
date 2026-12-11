@@ -43,8 +43,11 @@ errors.add(:base,"  يرجى التأكد من وجود مخصص سنوي وال
 end
 
 if new_record? 
+a = RedmineMyRules::Services::BudgetBalance.projected_total(issue: self, position: position_issue, observed_field: observed_field, budget_field: budget_key_field)
+if a.nil?
 a =  RedmineMyRules::Services::CustomValueSum.call(scope: Issue.joins(:custom_values).where(project_id: self.project_id,tracker_id: self.tracker_id,custom_values: {custom_field_id: budget_key_field, value: oo}), field_id: observed_field).to_f.round(3)
 a += @issue.custom_field_value(observed_field).to_f.round(3)
+end
 self.custom_field_values = { 66=> a}
 
 c= (b-a).round(3)
@@ -58,8 +61,11 @@ errors.add(:base,"  تجاوز المخصص السنوي أرجو التنسيق
 end
 
 elsif (@new != @old)
+a = RedmineMyRules::Services::BudgetBalance.projected_total(issue: self, position: position_issue, observed_field: observed_field, budget_field: budget_key_field)
+if a.nil?
 a = RedmineMyRules::Services::CustomValueSum.call(scope: Issue.joins(:custom_values).where(project_id: self.project_id,tracker_id: self.tracker_id,custom_values: {custom_field_id: budget_key_field, value: oo}), field_id: observed_field).to_f.round(3)
 a += (@issue.custom_field_value(observed_field).to_f - custom_value_for(observed_field).try(&:value_was).to_f).to_f.round(3)
+end
 self.custom_field_values = { 66=> a}
 
 c= (b-a).round(3)

@@ -21,6 +21,7 @@
 <% saved_workflow_enabled = configs['workflow_script_enabled'].is_a?(Hash) ? configs['workflow_script_enabled'] : {} %>
 <% workflow_scripts = RedmineMyRules::WorkflowRunner::MANIFEST.flat_map do |workflow| %>
   <% workflow.fetch('events', {}).map do |event, path| %>
+    <% path = RedmineMyRules::WorkflowRunner.settings_path(path) %>
     <% category = saved_workflow_topics[path] || workflow.fetch('topic', 'shared') %>
     <% category = workflow.fetch('topic', 'shared') unless workflow_topics.key?(category.to_s) %>
     <% enabled = saved_workflow_enabled.key?(path) ? saved_workflow_enabled[path].to_s == '1' : RedmineMyRules::ProjectRuleSettings::DEFAULT_WORKFLOW_KEYS.include?(workflow.fetch('key')) %>
@@ -295,3 +296,15 @@
 
 <hr />
 <%= render partial: 'settings/tender_workflow_settings', locals: { settings: RedmineAmanatMigration::Configuration.options } %>
+
+<p><%= hidden_field_tag 'settings[performance_monitor]', '0' %><%= check_box_tag 'settings[performance_monitor]', '1', configs['performance_monitor'].to_s == '1' %> تفعيل مراقبة أداء القواعد <%= link_to 'عرض المراقبة', amanat_performance_path %></p>
+
+<p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %></p>
+
+<p><%= hidden_field_tag 'settings[selective_financial_refresh]', '0' %><%= check_box_tag 'settings[selective_financial_refresh]', '1', configs['selective_financial_refresh'].to_s == '1' %> تجريبي: تجاوز التحديث المالي عند عدم تغير الحقول المالية</p>
+
+<p><%= hidden_field_tag 'settings[cached_budget_validation]', '0' %><%= check_box_tag 'settings[cached_budget_validation]', '1', configs['cached_budget_validation'].to_s == '1' %> تجريبي: التحقق من المخصص باستخدام الرصيد المخزن (184) بعد المطابقة الشاملة؛ لا تفعل على الإنتاج قبل اختبار التزامن</p>
+
+<p><%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p>
+
+<p><%= hidden_field_tag 'settings[financial_delta_updates]', '0' %><%= check_box_tag 'settings[financial_delta_updates]', '1', configs['financial_delta_updates'].to_s == '1' %> احتساب فروقات البنود والشركات والدفعات للموقف المالي والمخصص السنوي (اختبار بعد المطابقة)</p>

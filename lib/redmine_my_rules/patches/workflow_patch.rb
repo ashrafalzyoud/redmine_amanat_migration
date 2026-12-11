@@ -6,18 +6,43 @@ module RedmineMyRules
       def self.included(base)
         base.before_save :redmine_my_rules_run_before_save
         base.after_save :redmine_my_rules_run_after_save
+        if base.name == 'Issue'
+          base.before_destroy :redmine_capture_previous_membership, prepend: true
+          base.after_destroy :redmine_rebuild_previous_membership
+        end
         Rails.logger.info("[redmine_my_rules][callbacks] attached model=#{base.name} version=#{RedmineMyRules::BUILD_VERSION}")
       end
 
       private
 
+      def redmine_capture_previous_membership
+        return if redmine_my_rules_skip_workflows_for_migration?
+        @redmine_previous_membership = Services::TenderFinancialRefresh.previous_membership(self)
+      end
+
+      def redmine_rebuild_previous_membership
+        context = @redmine_previous_membership
+        @redmine_previous_membership = nil
+        Services::TenderFinancialRefresh.rebuild_previous_membership(context) if context
+      end
+
       def redmine_my_rules_run_before_save
         return if redmine_my_rules_skip_workflows_for_migration?
 
+        @redmine_previous_membership = nil
+        if is_a?(Issue) && persisted? && %w[parent_id project_id tracker_id].any? { |key| public_send("#{key}_changed?") }
+          old = Issue.find(id)
+          @redmine_previous_membership = Services::TenderFinancialRefresh.previous_membership(old)
+        end
+        remove_instance_variable(:@redmine_cached_budget_used) if instance_variable_defined?(:@redmine_cached_budget_used)
         log_tender_callback(:before_save)
         @redmine_my_rules_ms = { before: 0, after: 0, refresh: 0 } if is_a?(Issue)
         @redmine_my_rules_rollup_needed = Services::RollupChange.needed?(self) if is_a?(Issue)
+        if is_a?(Issue)
+          instance_variable_set(Services::FinancialDelta::IVAR, Services::FinancialDelta.capture(self))
+        end
         successful, elapsed = redmine_my_rules_timed { WorkflowRunner.call(self, :before_save) }
+        @redmine_my_rules_rollup_needed ||= Services::RollupChange.needed?(self) if is_a?(Issue)
         (@redmine_my_rules_ms ||= { before: 0, after: 0, refresh: 0 })[:before] = elapsed if is_a?(Issue)
         if is_a?(Issue) && (!successful || errors.any?)
           Rails.logger.warn("[redmine_my_rules][callbacks] issue ##{id || 'new'} before_save blocked rules_ran=#{instance_variable_get(:@redmine_my_rules_last_run_count).to_i} errors=#{errors.full_messages.inspect}")
@@ -34,7 +59,18 @@ module RedmineMyRules
         (@redmine_my_rules_ms ||= { before: 0, after: 0, refresh: 0 })[:after] = elapsed if is_a?(Issue)
         if is_a?(Issue)
           if successful
-            result, refresh_ms = redmine_my_rules_timed { Services::TenderFinancialRefresh.call(self) }
+            result, refresh_ms = redmine_my_rules_timed do
+              if Configuration.setting('selective_financial_refresh').to_s == '1' && @redmine_my_rules_rollup_needed == false
+                :unchanged
+              else
+                Services::TenderFinancialRefresh.call(self)
+              end
+            end
+            if (instance_variable_defined?(:@redmine_cached_budget_used) || instance_variable_get(Services::FinancialDelta::IVAR)) && ![:success, :unchanged].include?(result)
+              errors.add(:base, 'تعذر تحديث الرصيد المالي بعد استخدام المخصص المخزن؛ ألغيت العملية لحماية البيانات')
+              raise ActiveRecord::RecordInvalid.new(self)
+            end
+            redmine_rebuild_previous_membership
             @redmine_my_rules_ms[:refresh] = refresh_ms
             log_tender_after_save_summary(result)
           else

@@ -14,7 +14,7 @@ class RollupChangeTest < Minitest::Test
     def custom_field_values
       values
     end
-    %w[status_id parent_id tracker_id project_id priority_id].each do |a|
+    %w[status_id parent_id tracker_id project_id priority_id done_ratio].each do |a|
       define_method("#{a}_changed?") { changed.include?(a) }
     end
   end
@@ -45,7 +45,7 @@ class RollupChangeTest < Minitest::Test
     refute RC.needed?(issue(values: [CF.new(99_999, 'new', 'old')]))
   end
 
-  %w[status_id parent_id tracker_id project_id priority_id].each do |attr|
+  %w[status_id parent_id tracker_id project_id priority_id done_ratio].each do |attr|
     define_method("test_#{attr}_change_recalculates") { assert RC.needed?(issue(changed: [attr])) }
   end
 
