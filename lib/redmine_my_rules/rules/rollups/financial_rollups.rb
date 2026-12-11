@@ -73,7 +73,7 @@ module RedmineMyRules
           savings = Configuration.tender_field_id(:savings)
           field_ids = [observed, referral, paid, unpaid, submitted, savings]
 
-          own = stored_financial_values(issue.id, [observed, referral]).transform_values(&:to_f)
+          own = stored_financial_values(issue.id, [observed, referral]).transform_values { |value| Services::FinancialMath.decimal(value) }
           own_observed = own.fetch(observed, 0.0)
           own_referral = own.fetch(referral, 0.0)
           issue_savings = own_referral.zero? ? 0 : own_observed - own_referral
@@ -128,8 +128,15 @@ module RedmineMyRules
           rule ? configured_tender_rule(rule)[:trackers] : []
         end
 
-        def self.refresh_tender_observed_for_issue(issue)
-          refresh_tender_observed(issue)
+        def self.refresh_tender_observed_for_issue(issue, roles: nil)
+          return refresh_tender_observed(issue) unless roles
+          return { status: :no_parent } unless issue.parent_id
+          fields = roles.map { |role| Configuration.tender_field_id(role) }
+          children = Issue.where(parent_id: issue.parent_id,
+            tracker_id: Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust))
+          totals = Services::CustomValueSum.call_many(scope: children, field_ids: fields)
+          write_values(issue.parent_id, totals)
+          { status: :updated, parent_id: issue.parent_id, parent_after: totals }
         end
 
         def self.configured_tender_rule(rule)
@@ -261,7 +268,7 @@ module RedmineMyRules
 
         def self.numeric_value(issue, field_id)
           CustomValue.where(customized_type: 'Issue', customized_id: issue.id, custom_field_id: field_id)
-                     .pick(:value).to_f
+                     .pick(:value).then { |value| Services::FinancialMath.decimal(value) }
         end
         private_class_method :numeric_value
 
@@ -274,7 +281,7 @@ module RedmineMyRules
               next if !custom_value.new_record? && Services::FinancialMath.same_numeric_value?(custom_value.value, stored_value)
 
               action = custom_value.new_record? ? 'created' : 'updated'
-              custom_value.value = stored_value.to_s
+              custom_value.value = stored_value.to_s('F')
               custom_value.save!(validate: false)
               info("field_write issue_id=#{issue_id} field_id=#{field_id} action=#{action} value=#{custom_value.value.inspect}")
             end

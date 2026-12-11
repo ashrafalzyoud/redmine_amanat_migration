@@ -82,7 +82,8 @@ module RedmineMyRules
           end
         end
 
-        tender_rollup_result = Rules::Rollups::FinancialRollups.refresh_tender_observed_for_issue(settlement_item)
+        selective_roles = issue.instance_variable_get(Services::FinancialDelta::IVAR) && missing_rollups.empty? ? Services::FinancialDelta::ROLES : nil
+        tender_rollup_result = Rules::Rollups::FinancialRollups.refresh_tender_observed_for_issue(settlement_item, roles: selective_roles)
         log(:debug, "tender_rollup source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} result=#{tender_rollup_result.inspect}")
         if tender_rollup_result[:status] == :updated
           completed_steps << "العطاء ##{tender_rollup_result[:parent_id]} (الحقول المالية الستة) تم تحديثه والتحقق منه"
@@ -113,7 +114,9 @@ module RedmineMyRules
         completed_steps << "علاقة «مرتبط بـ» بين بند ##{settlement_item.id} وموقف ##{position.id} #{link_state == :created ? 'أُنشئت' : 'موجودة'} وتم التحقق منها" if link_state != :failed
 
         position_before = financial_snapshot(position)
-        FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true)
+        delta_reserve = matching_reserve(position, trust_item) if issue.instance_variable_get(Services::FinancialDelta::IVAR)
+        delta_applied = delta_reserve && FinancialDelta.apply(issue, position, delta_reserve)
+        FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true) unless delta_applied
         position.update_column(:updated_on, Time.current)
         position_summary = financial_snapshot(position)
         verify_summary_snapshot!(position.id, position_summary)
@@ -147,7 +150,7 @@ module RedmineMyRules
         end
 
         reserve_before = financial_snapshot(reserve)
-        FinancialPositionCalculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true)
+        FinancialPositionCalculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true) unless delta_applied && delta_reserve.id == reserve.id
         reserve.update_column(:updated_on, Time.current)
         reserve_summary = financial_snapshot(reserve)
         verify_summary_snapshot!(reserve.id, reserve_summary)

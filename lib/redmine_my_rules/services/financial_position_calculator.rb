@@ -73,7 +73,7 @@ module RedmineMyRules
                                                                 custom_field_id: field_id)
               next if !custom_value.new_record? && FinancialMath.same_numeric_value?(custom_value.value, value)
 
-              custom_value.value = value.to_s
+              custom_value.value = value.is_a?(BigDecimal) ? value.to_s('F') : value.to_s
               custom_value.save!(validate: false)
             end
           end
@@ -89,7 +89,7 @@ module RedmineMyRules
         end
 
         def percent(numerator, denominator)
-          denominator.to_f.zero? ? 0 : numerator.to_f / denominator.to_f * 100
+          FinancialMath.decimal(denominator).zero? ? 0 : FinancialMath.decimal(numerator) / FinancialMath.decimal(denominator) * 100
         end
 
         def trust_tracker?(tracker_id)
@@ -115,9 +115,9 @@ module RedmineMyRules
           paid_count = count_with_custom_value(scope, 533, 599)
           paid_scope = scope.joins(:custom_values).where(custom_values: { custom_field_id: 533, value: '599' })
           paid_value = aggregate(paid_scope, [observed_field])[observed_field].to_f
-          observed = sums[observed_field].to_f
-          referral = sums[referral_field].to_f
-          paid = sums[paid_field].to_f
+          observed = FinancialMath.decimal(sums[observed_field])
+          referral = FinancialMath.decimal(sums[referral_field])
+          paid = FinancialMath.decimal(sums[paid_field])
 
           set_fields(issue, {
             466 => count,
@@ -127,9 +127,9 @@ module RedmineMyRules
             459 => paid,
             460 => referral - paid,
             461 => percent(paid, referral),
-            468 => issue.custom_field_value(454).to_f - observed,
-            465 => sums[savings_field].to_f,
-            488 => sums[submitted_field].to_f,
+            468 => FinancialMath.decimal(issue.custom_field_value(454)) - observed,
+            465 => FinancialMath.decimal(sums[savings_field]),
+            488 => FinancialMath.decimal(sums[submitted_field]),
             586 => issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS)),
             588 => count - issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS)) - paid_count,
             608 => paid_value
@@ -145,21 +145,21 @@ module RedmineMyRules
           scope = Issue.joins(:custom_values).where(tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_financial_position), custom_values: { custom_field_id: field_id, value: value })
           sums = aggregate(scope, [466, 456, 458, 459, 460, 468, 465, 488, 454, 696])
           count = issue_count(scope)
-          referral = sums[458].to_f
-          paid = sums[459].to_f
+          referral = FinancialMath.decimal(sums[458])
+          paid = FinancialMath.decimal(sums[459])
 
           fields = {
             466 => sums[466].to_i,
-            456 => sums[456].to_f.round(3),
+            456 => FinancialMath.decimal(sums[456]).round(3),
             458 => referral.round(3),
             459 => paid.round(3),
-            460 => sums[460].to_f.round(3),
+            460 => FinancialMath.decimal(sums[460]).round(3),
             461 => percent(paid, referral),
-            468 => sums[468].to_f.round(3),
-            465 => sums[465].to_f.round(3),
-            488 => sums[488].to_f.round(3),
-            567 => sums[454].to_f.round(3),
-            696 => count.zero? ? 0 : sums[696].to_f.round(3) / count
+            468 => FinancialMath.decimal(sums[468]).round(3),
+            465 => FinancialMath.decimal(sums[465]).round(3),
+            488 => FinancialMath.decimal(sums[488]).round(3),
+            567 => FinancialMath.decimal(sums[454]).round(3),
+            696 => count.zero? ? 0 : FinancialMath.decimal(sums[696]).round(3) / count
           }
           set_fields(issue, fields)
           persist_fields(issue, fields) if persist
@@ -190,20 +190,20 @@ module RedmineMyRules
             586 => sums[586].to_i,
             587 => sums[529].to_i,
             588 => count - sums[529].to_i - sums[586].to_i,
-            456 => sums[456].to_f,
-            454 => sums[454].to_f,
-            458 => sums[458].to_f,
-            459 => sums[459].to_f,
-            460 => sums[460].to_f,
+            456 => FinancialMath.decimal(sums[456]),
+            454 => FinancialMath.decimal(sums[454]),
+            458 => FinancialMath.decimal(sums[458]),
+            459 => FinancialMath.decimal(sums[459]),
+            460 => FinancialMath.decimal(sums[460]),
             461 => percent(sums[459], sums[458]),
-            468 => (sums[454].to_f - sums[456].to_f).round(3),
-            465 => sums[465].to_f,
-            488 => sums[488].to_f,
+            468 => (FinancialMath.decimal(sums[454]) - FinancialMath.decimal(sums[456])).round(3),
+            465 => FinancialMath.decimal(sums[465]),
+            488 => FinancialMath.decimal(sums[488]),
             706 => sums[706].to_i,
             707 => sums[707].to_i,
             708 => sums[708].to_i,
             709 => sums[709].to_i,
-            608 => sums[608].to_f
+            608 => FinancialMath.decimal(sums[608])
           }
           set_fields(issue, summary_fields)
         end
@@ -221,15 +221,15 @@ module RedmineMyRules
             586 => sums[586].to_i,
             587 => sums[587].to_i,
             588 => sums[588].to_i,
-            456 => sums[456].to_f,
-            458 => sums[458].to_f,
-            459 => sums[459].to_f,
-            460 => sums[460].to_f,
+            456 => FinancialMath.decimal(sums[456]),
+            458 => FinancialMath.decimal(sums[458]),
+            459 => FinancialMath.decimal(sums[459]),
+            460 => FinancialMath.decimal(sums[460]),
             461 => percent(sums[459], sums[458]),
-            468 => issue.custom_field_value(454).to_f - sums[456].to_f,
-            465 => sums[465].to_f,
-            488 => sums[submitted_field].to_f,
-            608 => sums[608].to_f,
+            468 => FinancialMath.decimal(issue.custom_field_value(454)) - FinancialMath.decimal(sums[456]),
+            465 => FinancialMath.decimal(sums[465]),
+            488 => FinancialMath.decimal(sums[submitted_field]),
+            608 => FinancialMath.decimal(sums[608]),
             708 => sums[466].to_i - sums[586].to_i
           })
         end
@@ -251,9 +251,9 @@ module RedmineMyRules
           second_scope = Issue.joins(:custom_values).where(tracker_id: tracker_ids,
                                                            custom_values: { custom_field_id: 592, value: value2.to_s })
           sums = aggregate(scope, [observed_field, referral_field, paid_field, unpaid_field, submitted_field])
-          observed = sums[observed_field].to_f
-          referral = sums[referral_field].to_f
-          paid = sums[paid_field].to_f
+          observed = FinancialMath.decimal(sums[observed_field])
+          referral = FinancialMath.decimal(sums[referral_field])
+          paid = FinancialMath.decimal(sums[paid_field])
           count = issue_count(scope)
 
           set_fields(issue, {
@@ -262,11 +262,11 @@ module RedmineMyRules
             456 => observed,
             458 => referral,
             459 => paid,
-            460 => sums[unpaid_field].to_f,
+            460 => FinancialMath.decimal(sums[unpaid_field]),
             461 => percent(paid, referral),
-            468 => issue.custom_field_value(454).to_f - observed,
+            468 => FinancialMath.decimal(issue.custom_field_value(454)) - observed,
             465 => observed - referral,
-            488 => sums[submitted_field].to_f,
+            488 => FinancialMath.decimal(sums[submitted_field]),
             586 => issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS)),
             588 => count - issue_count(second_scope) - issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS))
           })
@@ -275,7 +275,7 @@ module RedmineMyRules
         def calculate_financial_position(issue, persist: false)
           return unless issue.project && issue.tracker_id == 184
 
-          new_value = issue.custom_field_value(454).to_f
+          new_value = FinancialMath.decimal(issue.custom_field_value(454))
           old_value = issue.custom_value_for(454).try(&:value_was).to_f
           type = issue.custom_field_value(448).to_i
           ratio = issue.custom_field_value(469).to_i
@@ -326,12 +326,12 @@ module RedmineMyRules
           submitted_count2 = issue_count(issue_scope.where(status_id: 52))
           field_updates = {
             466 => issue_total,
-            456 => summaries[observed_field].to_f,
-            458 => summaries[referral_field].to_f,
-            459 => summaries[paid_field].to_f,
-            460 => summaries[unpaid_field].to_f,
-            465 => summaries[savings_field].to_f,
-            488 => summaries[submitted_field].to_f,
+            456 => FinancialMath.decimal(summaries[observed_field]),
+            458 => FinancialMath.decimal(summaries[referral_field]),
+            459 => FinancialMath.decimal(summaries[paid_field]),
+            460 => FinancialMath.decimal(summaries[unpaid_field]),
+            465 => FinancialMath.decimal(summaries[savings_field]),
+            488 => FinancialMath.decimal(summaries[submitted_field]),
             529 => submitted_count,
             706 => submitted_count1,
             586 => submitted_count2,
@@ -339,7 +339,7 @@ module RedmineMyRules
             708 => issue_total - submitted_count2 - submitted_count1,
             709 => issue_total - submitted_count2 - submitted_count1 - submitted_count,
             461 => percent(summaries[paid_field], summaries[referral_field]),
-            468 => (new_value - summaries[observed_field].to_f).round(3),
+            468 => (new_value - FinancialMath.decimal(summaries[observed_field])).round(3),
             705 => total_budget.positive? ? new_value / total_budget : 0
           }
 
@@ -349,7 +349,7 @@ module RedmineMyRules
           if ratio == 443 && issue_total.positive?
             field_updates[696] = issue_scope.average(:done_ratio).to_f
           elsif new_value.positive?
-            field_updates[696] = summaries[paid_field].to_f / new_value
+            field_updates[696] = FinancialMath.decimal(summaries[paid_field]) / new_value
           end
           set_fields(issue, field_updates)
           persist_fields(issue, field_updates) if persist
@@ -370,8 +370,8 @@ module RedmineMyRules
           matching_ids = matching_scope.reselect('issues.id')
           paid_items = issue_count(Issue.where(id: matching_ids, tracker_id: 126))
           tender_items = issue_count(Issue.where(id: matching_ids, tracker_id: 128))
-          referral = sums[458].to_f
-          paid = sums[459].to_f
+          referral = FinancialMath.decimal(sums[458])
+          paid = FinancialMath.decimal(sums[459])
 
           set_fields(issue, {
             466 => count,
@@ -380,19 +380,19 @@ module RedmineMyRules
             586 => sums[586].to_i,
             587 => sums[529].to_i,
             588 => count - sums[529].to_i - sums[586].to_i,
-            456 => sums[456].to_f,
-            454 => sums[454].to_f,
+            456 => FinancialMath.decimal(sums[456]),
+            454 => FinancialMath.decimal(sums[454]),
             458 => referral,
             459 => paid,
-            460 => sums[460].to_f,
+            460 => FinancialMath.decimal(sums[460]),
             461 => percent(paid, referral),
-            465 => sums[465].to_f,
-            488 => sums[488].to_f,
+            465 => FinancialMath.decimal(sums[465]),
+            488 => FinancialMath.decimal(sums[488]),
             706 => sums[706].to_i,
             707 => sums[707].to_i,
             708 => sums[708].to_i,
             709 => sums[709].to_i,
-            608 => sums[608].to_f
+            608 => FinancialMath.decimal(sums[608])
           })
         end
       end
