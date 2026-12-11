@@ -40,7 +40,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'
   author 'Nader Al-Smadi, Hussien Daradkeh & Ashraf Alzyoud'
   description 'Unified Amanat migration and project-selectable workflow rules.'
-  version '0.14.0.beta4'
+  version '0.14.0.beta5'
   requires_redmine version_or_higher: '5.0.0'
 
   settings default: {
@@ -64,6 +64,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
     'field_id_number_commitment' => '418'
   }, partial: 'settings/redmine_amanat_migration'
 
+  menu :admin_menu, :amanat_command_center, { controller: 'amanat_command_center', action: 'index' }, caption: 'مركز القيادة المالية'
   project_module :amanat_migration do
     permission :view_amanat_migration_dashboard,
                { amanat_migrations: %i[project_entry project_dashboard project_financial project_financial_alerts project_statistics project_budget_links project_annual_reserves refresh_position refresh_all_positions] }, require: :member

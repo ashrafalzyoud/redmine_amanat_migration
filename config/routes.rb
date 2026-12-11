@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 RedmineApp::Application.routes.draw do
+  get 'admin/amanat_migration/command_center', to: 'amanat_command_center#index', as: :amanat_command_center
   get 'admin/amanat_migration/performance', to: 'amanat_performance#index', as: :amanat_performance
   get 'admin/amanat_migration/financial_control', to: 'amanat_financial_control#index', as: :amanat_financial_control
   get 'admin/amanat_migration/followups', to: 'amanat_followups#index', as: :amanat_followups
