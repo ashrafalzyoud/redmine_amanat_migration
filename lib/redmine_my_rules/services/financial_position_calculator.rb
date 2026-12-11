@@ -283,14 +283,14 @@ module RedmineMyRules
           bucket_value = issue.custom_field_value(field_id).to_i
           bucket_scope = Issue.joins(:custom_values).where(tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_financial_position),
                                                            custom_values: { custom_field_id: field_id, value: bucket_value.to_s })
-          current_total = aggregate(bucket_scope, [454])[454].to_f.round(3)
-          current_total += issue.new_record? ? new_value : (new_value - old_value)
           annual_budget_scope = Issue.joins(:custom_values).where(tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_annual_reserve),
                                                                  custom_values: { custom_field_id: field_id, value: bucket_value.to_s })
           total_budget = CustomValue.where(customized_type: 'Issue', custom_field_id: RedmineMyRules::Configuration.id(:fields, :annual_reserve_total),
                                            customized_id: annual_budget_scope.reselect('issues.id')).pick(:value).to_f.round(3)
 
           unless persist
+            current_total = aggregate(bucket_scope, [454])[454].to_f.round(3)
+            current_total += issue.new_record? ? new_value : (new_value - old_value)
             issue.errors.add(:base, 'يرجى ادخال المخصص السنوي') if new_value.zero?
             if total_budget.zero?
               issue.errors.add(:base, "يرجى ادخال المخصص السنوي الاجمالي #{total_budget}")

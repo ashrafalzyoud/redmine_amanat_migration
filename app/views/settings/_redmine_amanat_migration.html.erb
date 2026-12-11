@@ -300,3 +300,9 @@
 <p><%= hidden_field_tag 'settings[performance_monitor]', '0' %><%= check_box_tag 'settings[performance_monitor]', '1', configs['performance_monitor'].to_s == '1' %> تفعيل مراقبة أداء القواعد <%= link_to 'عرض المراقبة', amanat_performance_path %></p>
 
 <p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %></p>
+
+<p><%= hidden_field_tag 'settings[selective_financial_refresh]', '0' %><%= check_box_tag 'settings[selective_financial_refresh]', '1', configs['selective_financial_refresh'].to_s == '1' %> تجريبي: تجاوز التحديث المالي عند عدم تغير الحقول المالية</p>
+
+<p><%= hidden_field_tag 'settings[cached_budget_validation]', '0' %><%= check_box_tag 'settings[cached_budget_validation]', '1', configs['cached_budget_validation'].to_s == '1' %> تجريبي: التحقق من المخصص باستخدام الرصيد المخزن (184) بعد المطابقة الشاملة؛ لا تفعل على الإنتاج قبل اختبار التزامن</p>
+
+<p><%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p>

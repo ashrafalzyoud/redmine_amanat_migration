@@ -18,6 +18,7 @@ module RedmineMyRules
         @redmine_my_rules_ms = { before: 0, after: 0, refresh: 0 } if is_a?(Issue)
         @redmine_my_rules_rollup_needed = Services::RollupChange.needed?(self) if is_a?(Issue)
         successful, elapsed = redmine_my_rules_timed { WorkflowRunner.call(self, :before_save) }
+        @redmine_my_rules_rollup_needed ||= Services::RollupChange.needed?(self) if is_a?(Issue)
         (@redmine_my_rules_ms ||= { before: 0, after: 0, refresh: 0 })[:before] = elapsed if is_a?(Issue)
         if is_a?(Issue) && (!successful || errors.any?)
           Rails.logger.warn("[redmine_my_rules][callbacks] issue ##{id || 'new'} before_save blocked rules_ran=#{instance_variable_get(:@redmine_my_rules_last_run_count).to_i} errors=#{errors.full_messages.inspect}")
@@ -34,7 +35,13 @@ module RedmineMyRules
         (@redmine_my_rules_ms ||= { before: 0, after: 0, refresh: 0 })[:after] = elapsed if is_a?(Issue)
         if is_a?(Issue)
           if successful
-            result, refresh_ms = redmine_my_rules_timed { Services::TenderFinancialRefresh.call(self) }
+            result, refresh_ms = redmine_my_rules_timed do
+              if Configuration.setting('selective_financial_refresh').to_s == '1' && @redmine_my_rules_rollup_needed == false
+                :unchanged
+              else
+                Services::TenderFinancialRefresh.call(self)
+              end
+            end
             @redmine_my_rules_ms[:refresh] = refresh_ms
             log_tender_after_save_summary(result)
           else

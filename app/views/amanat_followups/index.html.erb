@@ -1,0 +1,5 @@
+<div dir="rtl"><h2>مركز التسويات المالية غير المكتملة</h2>
+<p>آخر 100 عملية مسجلة. إعادة المحاولة تحدث المجاميع فقط ولا تعيد الترحيل.</p>
+<table class="list"><thead><tr><th>الرقم</th><th>العملية</th><th>الحالة</th><th>التاريخ</th><th>التفاصيل</th><th>الإجراء</th></tr></thead><tbody>
+<% @rows.each do |row| %><tr><td><%= row.id %></td><td><%= h row.operation %></td><td><%= row.state == 'resolved' ? 'مكتمل' : 'غير مكتمل' %></td><td><%= format_time row.updated_at %></td><td><details><summary>النتيجة</summary><pre><%= h row.result %></pre></details></td><td><%= button_to 'إعادة التسوية', retry_amanat_followup_path(row), method: :post unless row.state == 'resolved' %></td></tr><% end %>
+</tbody></table></div>

@@ -132,7 +132,10 @@ module RedmineMyRules
 
         if position.parent_id != reserve.id
           old_parent_id = position.parent_id
-          position.update_columns(parent_id: reserve.id, updated_on: Time.current)
+          RedmineMyRules.with_workflows_suppressed do
+            position.parent_issue_id = reserve.id
+            position.save!
+          end
           log(:debug, "position_parent_link position_id=#{position.id} old_parent_id=#{old_parent_id.inspect} reserve_id=#{reserve.id}")
         else
           log(:debug, "position_parent_link position_id=#{position.id} reserve_id=#{reserve.id} state=already_linked")
@@ -319,10 +322,11 @@ module RedmineMyRules
         paid_status = Configuration.id(:statuses, :paid)
         payment_scope = Issue.where(parent_id: company.id, tracker_id: payment_tracker)
         paid_scope = payment_scope.where(status_id: paid_status)
-        payment_values = CustomValue.where(customized_type: 'Issue',
-                                           customized_id: payment_scope.reselect('issues.id'),
-                                           custom_field_id: [paid_field, submitted_field])
-                                    .pluck(:customized_id, :custom_field_id, :value)
+        payment_values = []
+        if Rails.logger.debug?
+          payment_values = CustomValue.where(customized_type: 'Issue', customized_id: payment_scope.reselect('issues.id'),
+                                             custom_field_id: [paid_field, submitted_field]).pluck(:customized_id, :custom_field_id, :value)
+        end
         company_updates = {}
         if include_submitted
           submitted_total = Services::CustomValueSum.call(scope: payment_scope, field_id: submitted_field).to_f.round(3)
@@ -475,9 +479,9 @@ module RedmineMyRules
         savings_field = Configuration.tender_field_id(:savings)
         paid_field = Configuration.tender_field_id(:paid)
         unpaid_field = Configuration.tender_field_id(:unpaid)
-        company_values = CustomValue.where(customized_type: 'Issue',
+        company_values = Rails.logger.debug? ? CustomValue.where(customized_type: 'Issue',
                                            customized_id: companies.reselect('issues.id'),
-                                           custom_field_id: referral_field).pluck(:customized_id, :value)
+                                           custom_field_id: referral_field).pluck(:customized_id, :value) : []
         referral_total = Services::CustomValueSum.call(scope: companies, field_id: referral_field).to_f.round(3)
         observed = CustomValue.where(customized_type: 'Issue', customized_id: settlement_item.id,
                                      custom_field_id: observed_field).pick(:value).to_f

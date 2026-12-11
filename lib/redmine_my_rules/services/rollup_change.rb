@@ -5,7 +5,7 @@ module RedmineMyRules
     # Decides, before an issue is saved, whether the SQL financial rollups have
     # anything to recalculate. Fail-safe: whenever unsure the answer is true.
     module RollupChange
-      WATCHED_ATTRIBUTES = %w[status_id parent_id tracker_id project_id priority_id].freeze
+      WATCHED_ATTRIBUTES = %w[status_id parent_id tracker_id project_id priority_id done_ratio].freeze
 
       def self.needed?(issue)
         return true unless Configuration.skip_unchanged_rollups?
@@ -31,6 +31,7 @@ module RedmineMyRules
           ids.concat((rule[:set] || {}).values)
         end
         %i[observed referral paid unpaid submitted savings].each { |role| ids << Configuration.tender_field_id(role) }
+        ids.concat([448, 454, 469, 541, 563, 564, 536, 537, 539, 418])
         ids.compact.map(&:to_i).uniq
       end
 
