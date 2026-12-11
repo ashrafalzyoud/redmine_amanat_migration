@@ -114,7 +114,7 @@ module RedmineMyRules
           count = issue_count(scope)
           paid_count = count_with_custom_value(scope, 533, 599)
           paid_scope = scope.joins(:custom_values).where(custom_values: { custom_field_id: 533, value: '599' })
-          paid_value = aggregate(paid_scope, [observed_field])[observed_field].to_f
+          paid_value = FinancialMath.decimal(aggregate(paid_scope, [observed_field])[observed_field])
           observed = FinancialMath.decimal(sums[observed_field])
           referral = FinancialMath.decimal(sums[referral_field])
           paid = FinancialMath.decimal(sums[paid_field])
@@ -276,7 +276,7 @@ module RedmineMyRules
           return unless issue.project && issue.tracker_id == 184
 
           new_value = FinancialMath.decimal(issue.custom_field_value(454))
-          old_value = issue.custom_value_for(454).try(&:value_was).to_f
+          old_value = FinancialMath.decimal(issue.custom_value_for(454).try(&:value_was))
           type = issue.custom_field_value(448).to_i
           ratio = issue.custom_field_value(469).to_i
           field_id = trust_tracker?(type) ? 564 : 563
@@ -286,10 +286,11 @@ module RedmineMyRules
           annual_budget_scope = Issue.joins(:custom_values).where(tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_annual_reserve),
                                                                  custom_values: { custom_field_id: field_id, value: bucket_value.to_s })
           total_budget = CustomValue.where(customized_type: 'Issue', custom_field_id: RedmineMyRules::Configuration.id(:fields, :annual_reserve_total),
-                                           customized_id: annual_budget_scope.reselect('issues.id')).pick(:value).to_f.round(3)
+                                           customized_id: annual_budget_scope.reselect('issues.id')).pick(:value)
+          total_budget = FinancialMath.decimal(total_budget).round(3)
 
           unless persist
-            current_total = aggregate(bucket_scope, [454])[454].to_f.round(3)
+            current_total = FinancialMath.decimal(aggregate(bucket_scope, [454])[454]).round(3)
             current_total += issue.new_record? ? new_value : (new_value - old_value)
             issue.errors.add(:base, 'يرجى ادخال المخصص السنوي') if new_value.zero?
             if total_budget.zero?
