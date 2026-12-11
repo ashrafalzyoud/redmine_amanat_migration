@@ -1,0 +1,16 @@
+<div dir="rtl">
+<h2>مركز الرقابة المالية</h2>
+<p>فحص مباشر للحقول الستة في موقف مالي واحد. لا يجري أي تعديل تلقائي.</p>
+<%= form_tag amanat_financial_control_path, method: :get do %>
+<p><label>رقم بند الموقف المالي (184) <%= number_field_tag :position_id, params[:position_id], min: 1, required: true %></label>
+<%= submit_tag 'فحص ومطابقة' %></p>
+<% end %>
+<% if @position %>
+<h3><%= link_to_issue @position %> — <%= @count %> بنداً مطابقاً</h3>
+<table class="list"><thead><tr><th>الحقل</th><th>المخزن</th><th>المحتسب من المصدر</th><th>الفرق</th><th>النتيجة</th></tr></thead><tbody>
+<% @checks.each do |role, actual, expected, delta| %>
+<tr><td><%= h({'observed'=>'المرصود','referral'=>'المحال','paid'=>'المسدد','unpaid'=>'غير المسدد','submitted'=>'المرفوع','savings'=>'الوفورات'}[role.to_s]) %></td><td><%= actual.to_s('F') %></td><td><%= expected.to_s('F') %></td><td><%= delta.to_s('F') %></td><td><%= delta.zero? ? 'متطابق' : 'فرق يحتاج مراجعة' %></td></tr>
+<% end %>
+</tbody></table>
+<% elsif params[:position_id].present? %><p>لم يتم العثور على موقف مالي بهذا الرقم.</p><% end %>
+</div>

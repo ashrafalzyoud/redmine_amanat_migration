@@ -296,3 +296,7 @@
 
 <hr />
 <%= render partial: 'settings/tender_workflow_settings', locals: { settings: RedmineAmanatMigration::Configuration.options } %>
+
+<p><%= hidden_field_tag 'settings[performance_monitor]', '0' %><%= check_box_tag 'settings[performance_monitor]', '1', configs['performance_monitor'].to_s == '1' %> تفعيل مراقبة أداء القواعد <%= link_to 'عرض المراقبة', amanat_performance_path %></p>
+
+<p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %></p>

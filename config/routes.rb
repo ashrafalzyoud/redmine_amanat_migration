@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 RedmineApp::Application.routes.draw do
+  get 'admin/amanat_migration/performance', to: 'amanat_performance#index', as: :amanat_performance
+  get 'admin/amanat_migration/financial_control', to: 'amanat_financial_control#index', as: :amanat_financial_control
   # Project-level Amanat workspace
   get 'projects/:project_id/amanat_migration/entry',
       to: 'amanat_migrations#project_entry', as: :project_amanat_entry
