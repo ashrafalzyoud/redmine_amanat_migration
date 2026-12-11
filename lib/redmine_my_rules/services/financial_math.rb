@@ -10,11 +10,11 @@ module RedmineMyRules
       # Financial rollups persist values rounded to three decimal places. Use
       # the same representation when comparing calculated and stored values.
       def decimal(value)
-        BigDecimal(value.to_s.strip.empty? ? '0' : value.to_s)
+        BigDecimal(value.to_s.presence || '0')
       end
 
       def stored_value(value)
-        decimal(value).round(3)
+        decimal(value).round(3).to_s('F')
       end
 
       # Treat equivalent decimal strings as unchanged; blank values still need

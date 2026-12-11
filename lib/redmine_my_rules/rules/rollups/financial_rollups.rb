@@ -74,8 +74,8 @@ module RedmineMyRules
           field_ids = [observed, referral, paid, unpaid, submitted, savings]
 
           own = stored_financial_values(issue.id, [observed, referral]).transform_values { |value| Services::FinancialMath.decimal(value) }
-          own_observed = own.fetch(observed, 0.0)
-          own_referral = own.fetch(referral, 0.0)
+          own_observed = own.fetch(observed, BigDecimal('0'))
+          own_referral = own.fetch(referral, BigDecimal('0'))
           issue_savings = own_referral.zero? ? 0 : own_observed - own_referral
 
           children = Issue.where(parent_id: issue.parent_id,
@@ -128,15 +128,8 @@ module RedmineMyRules
           rule ? configured_tender_rule(rule)[:trackers] : []
         end
 
-        def self.refresh_tender_observed_for_issue(issue, roles: nil)
-          return refresh_tender_observed(issue) unless roles
-          return { status: :no_parent } unless issue.parent_id
-          fields = roles.map { |role| Configuration.tender_field_id(role) }
-          children = Issue.where(parent_id: issue.parent_id,
-            tracker_id: Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust))
-          totals = Services::CustomValueSum.call_many(scope: children, field_ids: fields)
-          write_values(issue.parent_id, totals)
-          { status: :updated, parent_id: issue.parent_id, parent_after: totals }
+        def self.refresh_tender_observed_for_issue(issue)
+          refresh_tender_observed(issue)
         end
 
         def self.configured_tender_rule(rule)
@@ -237,7 +230,7 @@ module RedmineMyRules
           updates.filter_map do |field_id, expected|
             expected_text = Services::FinancialMath.stored_value(expected)
             actual = stored[field_id]
-            next if actual.nil? && expected.to_f.zero?
+            next if actual.nil? && Services::FinancialMath.decimal(expected).zero?
             next if Services::FinancialMath.same_numeric_value?(actual, expected_text)
 
             { workflow: rule[:workflow], parent_id: parent.id, level: level + 1, field_id: field_id,
@@ -259,7 +252,7 @@ module RedmineMyRules
                                 when :copy then source_value
                                 when :total_minus then total - source_value
                                 # savings: 0 when there is no referral, otherwise observed - referral
-                                when :savings then total.to_f.zero? ? 0.0 : source_value - total
+                                when :savings then total.zero? ? BigDecimal('0') : source_value - total
                                 else source_value - total
                                 end
           end
@@ -267,8 +260,7 @@ module RedmineMyRules
         end
 
         def self.numeric_value(issue, field_id)
-          CustomValue.where(customized_type: 'Issue', customized_id: issue.id, custom_field_id: field_id)
-                     .pick(:value).then { |value| Services::FinancialMath.decimal(value) }
+          Services::FinancialMath.decimal(CustomValue.where(customized_type: 'Issue', customized_id: issue.id, custom_field_id: field_id).pick(:value))
         end
         private_class_method :numeric_value
 
@@ -281,7 +273,7 @@ module RedmineMyRules
               next if !custom_value.new_record? && Services::FinancialMath.same_numeric_value?(custom_value.value, stored_value)
 
               action = custom_value.new_record? ? 'created' : 'updated'
-              custom_value.value = stored_value.to_s('F')
+              custom_value.value = stored_value.to_s
               custom_value.save!(validate: false)
               info("field_write issue_id=#{issue_id} field_id=#{field_id} action=#{action} value=#{custom_value.value.inspect}")
             end
