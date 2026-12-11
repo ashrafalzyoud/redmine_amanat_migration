@@ -55,7 +55,7 @@ class FinancialCalculationTest < Minitest::Test
     r = F::RULES.find { |x| x[:workflow] == 'طريقة احتساب احالة السلف' }
     observed = C.id(:fields, :observed_value)
     out = F.compute_updates(r, 100.0, &stored(observed => 30.0))
-    assert_equal 70.0, out[C.id(:fields, :referral_remaining)] # total - observed
+    assert_equal 70.0, out[C.id(:fields, :savings)] # total - observed
   end
 
   def test_direct_purchase_copies_and_derives
@@ -65,7 +65,7 @@ class FinancialCalculationTest < Minitest::Test
     referral = C.id(:fields, :referral_value)
     assert_equal 100.0, out[referral] # set from observed
     assert_equal 60.0, out[C.id(:fields, :unpaid_amount)]  # referral - paid total
-    assert_equal 60.0, out[C.id(:fields, :referral_remaining)] # copy of unpaid
+    assert_equal 60.0, out[C.id(:fields, :savings)] # copy of unpaid
   end
 
   def test_negative_results_are_preserved

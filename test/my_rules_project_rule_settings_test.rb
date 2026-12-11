@@ -11,8 +11,8 @@ class ProjectRuleSettingsTest < Minitest::Test
     P.instance_variable_set(:@keys_source, nil)
   end
 
-  def test_selected_keys_empty_by_default
-    assert_equal [], P.selected_keys(394)
+  def test_selected_keys_fall_back_to_the_default_rules
+    assert_equal P::DEFAULT_WORKFLOW_KEYS, P.selected_keys(394)
   end
 
   def test_replace_data_then_read_and_cache_refresh
