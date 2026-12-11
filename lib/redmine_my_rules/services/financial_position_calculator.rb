@@ -4,6 +4,9 @@ module RedmineMyRules
   module Services
     # Replaces the old financial position scripts with grouped database queries.
     class FinancialPositionCalculator
+      # حالات إلغاء العطاء: 22 إلغاء، 88 إلغاء وتحويل للجان خاصة
+      TENDER_CANCELLED_STATUS_IDS = [22, 88].freeze
+
       HANDLERS = [
         'حساب موقف مالي عطاءات',
         'حساب المخصص السنوي الاجمالي',
@@ -127,8 +130,8 @@ module RedmineMyRules
             468 => issue.custom_field_value(454).to_f - observed,
             465 => sums[savings_field].to_f,
             488 => sums[submitted_field].to_f,
-            586 => issue_count(scope.where(status_id: 22)),
-            588 => count - issue_count(scope.where(status_id: 22)) - paid_count,
+            586 => issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS)),
+            588 => count - issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS)) - paid_count,
             608 => paid_value
           })
         end
@@ -264,8 +267,8 @@ module RedmineMyRules
             468 => issue.custom_field_value(454).to_f - observed,
             465 => observed - referral,
             488 => sums[submitted_field].to_f,
-            586 => issue_count(scope.where(status_id: 22)),
-            588 => count - issue_count(second_scope) - issue_count(scope.where(status_id: 22))
+            586 => issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS)),
+            588 => count - issue_count(second_scope) - issue_count(scope.where(status_id: TENDER_CANCELLED_STATUS_IDS))
           })
         end
 
