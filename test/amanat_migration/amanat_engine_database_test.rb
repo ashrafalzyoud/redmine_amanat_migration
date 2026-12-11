@@ -11,6 +11,7 @@ require_relative '../../lib/redmine_amanat_migration/run_index'
 require_relative '../../lib/redmine_amanat_migration/numbering_inheritance'
 require_relative '../../lib/redmine_amanat_migration/configuration'
 require_relative '../../lib/redmine_amanat_migration/planner'
+require_relative '../../lib/redmine_amanat_migration/item_transformation'
 require_relative '../../lib/redmine_amanat_migration/engine'
 require_relative '../../lib/redmine_amanat_migration/journal_writer'
 require_relative '../../lib/redmine_amanat_migration/issue_patch'
@@ -58,7 +59,7 @@ def install_mysql_test_tables!
   # MySQL TEMPORARY TABLEs shadow permanent tables with the same names on this
   # connection and disappear automatically when the test process exits.
   [
-    'CREATE TEMPORARY TABLE issues (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, parent_id BIGINT, root_id BIGINT, lft BIGINT, rgt BIGINT, project_id BIGINT, status_id BIGINT, tracker_id BIGINT, subject VARCHAR(255), created_on DATETIME, updated_on DATETIME) ENGINE=InnoDB',
+    'CREATE TEMPORARY TABLE issues (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, parent_id BIGINT, root_id BIGINT, lft BIGINT, rgt BIGINT, project_id BIGINT, status_id BIGINT, tracker_id BIGINT, subject VARCHAR(255), created_on DATETIME, updated_on DATETIME, closed_on DATETIME) ENGINE=InnoDB',
     'CREATE TEMPORARY TABLE custom_values (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, customized_type VARCHAR(255), customized_id BIGINT, custom_field_id BIGINT, `value` LONGTEXT) ENGINE=InnoDB',
     'CREATE TEMPORARY TABLE attachments (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, container_type VARCHAR(255), container_id BIGINT, disk_filename VARCHAR(255), filename VARCHAR(255), digest VARCHAR(255), created_on DATETIME) ENGINE=InnoDB',
     'CREATE TEMPORARY TABLE issue_relations (id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, issue_from_id BIGINT, issue_to_id BIGINT, relation_type VARCHAR(255)) ENGINE=InnoDB',
@@ -133,6 +134,11 @@ class IssueCustomField
   def self.where(*) = self
   def self.pluck(*) = [700]
 end
+# Redmine model absent from this harness; names only decorate the report.
+class IssueStatus
+  def self.where(*) = self
+  def self.pluck(*) = []
+end
 class HarnessEngine < RedmineAmanatMigration::Engine
   # The harness supplies source discovery; production prepare! runs on Redmine.
   def prepare!
@@ -160,6 +166,7 @@ class HarnessEngine < RedmineAmanatMigration::Engine
     end
     numbering = @plan.scenario == :companies_only ? [536, 537, 418] : [502, 503, 504]
     @item_transformation = {subject: @source.subject, tracker_id: 4, custom_values: {539 => '7'},
+                            numbering_values: {},
                             manual_fields_to_clear: [501] + numbering, required_field_ids: numbering}
     ensure_files_present!(@all_original_ids)
     verify_database_safety!
@@ -293,7 +300,7 @@ class EngineDatabaseTest < Minitest::Test
     assert_equal '0', fields(new_item_id)[295]
     {first_company => ['73.25', first_payment], second_company => ['11.5', second_payment]}.each do |company_id, (expected_paid, payment_id)|
       new_company = result[:mapping].fetch(company_id)
-      assert_equal 92, Issue.find(company_id).status_id
+      assert_equal 91, Issue.find(company_id).status_id
       assert_equal expected_paid, BigDecimal(fields(company_id)[292]).to_s('F').sub(/\.0+\z/, ''), 'old company #292 must remain unchanged'
       assert_equal '0', fields(company_id)[293]
       assert_equal '0', fields(company_id)[295]
