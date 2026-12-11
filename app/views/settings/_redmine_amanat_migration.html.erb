@@ -308,3 +308,5 @@
 <p><%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p>
 
 <p><%= hidden_field_tag 'settings[financial_delta_updates]', '0' %><%= check_box_tag 'settings[financial_delta_updates]', '1', configs['financial_delta_updates'].to_s == '1' %> احتساب فروقات البنود والشركات والدفعات للموقف المالي والمخصص السنوي (اختبار بعد المطابقة)</p>
+
+<p><%= hidden_field_tag 'settings[deadlock_retry]', '0' %><%= check_box_tag 'settings[deadlock_retry]', '1', configs['deadlock_retry'].to_s == '1' %> تجريبي: إعادة محاولة حفظ البند (مرتين كحد أقصى) بعد Deadlock في قاعدة البيانات؛ تُعاد العملية كاملة بعد التراجع ولا تُستخدم داخل معاملة مفتوحة</p>

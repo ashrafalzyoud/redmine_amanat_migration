@@ -187,6 +187,10 @@ module RedmineMyRules
         log(:debug, "complete source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} position_id=#{position.id} reserve_id=#{reserve.id} relation=#{link_state}")
         status
       rescue StandardError => e
+        # A deadlock already rolled the transaction back: continuing would save a
+        # half-updated tree. Let the outer retry (or the error page) handle it.
+        raise if Services::DeadlockRetry.deadlock?(e)
+
         message = partial_progress_message(completed_steps || [], "توقف التحديث بسبب خطأ #{e.class}: #{e.message}")
         set_result(issue, :error, message, completed_steps: completed_steps || [], exception: e.class.name, error: e.message)
         log(:error, "exception issue_id=#{issue&.id} class=#{e.class} message=#{e.message.inspect} backtrace=#{Array(e.backtrace).join(' | ')}")
@@ -575,9 +579,10 @@ module RedmineMyRules
         scope = Issue.joins(:custom_values).where(project_id: issue.project_id,
                                                   tracker_id: Configuration.id(:trackers, :tender_financial_position),
                                                   custom_values: { custom_field_id: criteria[:field_id], value: criteria[:value].to_s })
-        match_count = scope.distinct.count('issues.id')
         match = scope.order(:id).first
-        log(:debug, "position_match_result issue_id=#{issue.id} criteria=#{criteria.inspect} match_count=#{match_count} position_id=#{match&.id.inspect}")
+        # The count only feeds the debug line; skip the extra query otherwise.
+        match_count = Rails.logger.debug? ? scope.distinct.count('issues.id') : nil
+        log(:debug, "position_match_result issue_id=#{issue.id} criteria=#{criteria.inspect} match_count=#{match_count.inspect} position_id=#{match&.id.inspect}")
         match
       end
       private_class_method :matching_position
