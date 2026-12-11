@@ -17,6 +17,20 @@ module RedmineMyRules
         raise ArgumentError, 'missing or duplicate financial fields' unless rows.size == fields.uniq.size && rows.map(&:custom_field_id).uniq.size == fields.uniq.size
         rows.to_h { |row| [row.custom_field_id, decimal(row.value)] }
       end
+      # Fields whose change moves an item to another position/reserve.
+      def self.budget_key_field_ids
+        [Configuration.id(:fields, :tender_budget_key), Configuration.id(:fields, :trust_budget_reserve),
+         Configuration.id(:fields, :trust_budget_subnumber), 536, 537, 539, 418].uniq
+      end
+      # True when an unsaved change alters the budget key or financial class.
+      def self.budget_key_changed?(issue)
+        return false unless issue.respond_to?(:persisted?) && issue.persisted?
+
+        budget_key_field_ids.any? do |field_id|
+          row = issue.custom_value_for(field_id)
+          row && issue.custom_field_value(field_id).to_s != row.value_was.to_s
+        end
+      end
       def self.capture(issue)
         return unless Configuration.setting('financial_delta_updates').to_s == '1'
         return unless issue.persisted? && issue.project&.module_enabled?('tenders')
@@ -37,8 +51,7 @@ module RedmineMyRules
         return unless source && source.project_id == issue.project_id
         return if company && company.project_id != issue.project_id
         # If the budget key changes, rebuild instead of applying a delta.
-        keys = [Configuration.id(:fields, :tender_budget_key), 536, 537, 539, 418]
-        return if issue.custom_field_values.any? { |cv| keys.include?(cv.custom_field_id.to_i) && (!cv.respond_to?(:value_was) || cv.value.to_s != cv.value_was.to_s) }
+        return if budget_key_changed?(issue)
         return unless (Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust)).include?(source.tracker_id.to_i)
         position = TenderFinancialRefresh.financial_position_for(source)
         reserve = position&.parent

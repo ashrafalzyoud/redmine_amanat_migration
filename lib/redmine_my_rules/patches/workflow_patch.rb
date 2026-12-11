@@ -30,7 +30,9 @@ module RedmineMyRules
         return if redmine_my_rules_skip_workflows_for_migration?
 
         @redmine_previous_membership = nil
-        if is_a?(Issue) && persisted? && %w[parent_id project_id tracker_id].any? { |key| public_send("#{key}_changed?") }
+        if is_a?(Issue) && persisted? &&
+           (%w[parent_id project_id tracker_id].any? { |key| public_send("#{key}_changed?") } ||
+            (project&.module_enabled?('tenders') && Services::FinancialDelta.budget_key_changed?(self)))
           old = Issue.find(id)
           @redmine_previous_membership = Services::TenderFinancialRefresh.previous_membership(old)
         end

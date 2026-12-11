@@ -51,7 +51,7 @@ Redmine::Plugin.register :redmine_amanat_migration do
     'company_tracker_id' => '', 'payment_tracker_id' => '',
     'item_migrated_status_id' => '',
     'company_fully_paid_status_id' => '', 'closed_payment_status_ids' => '',
-    'financial_delta_updates' => '0', 'cached_budget_validation' => '0', 'selective_financial_refresh' => '0', 'performance_monitor' => '0', 'workflow_script_topics' => {}, 'workflow_script_enabled' => {},
+    'financial_delta_updates' => '0', 'deadlock_retry' => '0', 'cached_budget_validation' => '0', 'selective_financial_refresh' => '0', 'performance_monitor' => '0', 'workflow_script_topics' => {}, 'workflow_script_enabled' => {},
     'admin_only' => '0', 'enabled' => '0', 'copy_watchers' => '1',
     'extra_issue_link_tables' => '', 'max_tree_nodes' => '10000',
     'amanat_work_type_mode' => 'tracker',

@@ -5,6 +5,40 @@ module RedmineMyRules
     # Experimental fast path. Existing calculation remains the default and
     # fallback. The administrator must reconcile all balances before enabling.
     module BudgetBalance
+      # projected: observed total including this save; budget: annual allocation;
+      # remainder: budget - projected; cached: true when the stored 184 balance
+      # was used instead of re-summing every purchase request.
+      Result = Struct.new(:projected, :budget, :remainder, :over, :cached, keyword_init: true) do
+        def overrun
+          over ? remainder : BigDecimal('0')
+        end
+      end
+
+      # The single place where the annual-allocation check is calculated, shared
+      # by the item and trust scripts. Uses the stored balance when enabled and
+      # consistent, otherwise sums the fallback scope in SQL. All math is BigDecimal.
+      def self.evaluate(issue:, position:, observed_field:, fallback_scope:, budget_field: nil)
+        new_amount = FinancialMath.decimal(issue.custom_field_value(observed_field))
+        old_amount = issue.new_record? ? BigDecimal('0') : FinancialMath.decimal(issue.custom_value_for(observed_field)&.value_was)
+        budget = reserve_amount(position)
+        projected = projected_total(issue: issue, position: position, observed_field: observed_field, budget_field: budget_field)
+        cached = !projected.nil?
+        projected ||= (CustomValueSum.call(scope: fallback_scope, field_id: observed_field) + new_amount - old_amount).round(3)
+        remainder = (budget - projected).round(3)
+        Result.new(projected: projected, budget: budget, remainder: remainder, over: projected > budget, cached: cached)
+      end
+
+      def self.reserve_amount(position)
+        return BigDecimal('0') unless position
+
+        FinancialMath.decimal(position.custom_field_value(Configuration.id(:fields, :reserve_amount))).round(3)
+      end
+
+      # Plain decimal text for error messages and custom-field assignment.
+      def self.plain(value)
+        FinancialMath.decimal(value).round(3).to_s('F')
+      end
+
       def self.projected_total(issue:, position:, observed_field:, budget_field: nil)
         return unless Configuration.setting('cached_budget_validation').to_s == '1'
         return unless position && issue.project&.module_enabled?('tenders')

@@ -94,7 +94,7 @@ class FinancialCalculationTest < Minitest::Test
     math = RedmineMyRules::Services::FinancialMath
     calculated = 1000.1 - 300.2
 
-    assert_equal 699.9, math.stored_value(calculated)
+    assert_equal '699.9', math.stored_value(calculated)
     assert math.same_numeric_value?('699.9', math.stored_value(calculated))
   end
 

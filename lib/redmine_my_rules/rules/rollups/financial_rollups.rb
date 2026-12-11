@@ -59,51 +59,62 @@ module RedmineMyRules
 
         # What the tender (parent of a settlement/trust item) and the item itself
         # should hold. Pure read; used by both the writer and the audit.
-        def self.tender_totals_plan(issue)
+        TENDER_ROLES = %i[observed referral paid unpaid submitted savings].freeze
+
+        # `roles` limits the plan to the named financial roles (default: all six).
+        # A payment-only change passes %i[paid unpaid submitted], so observed,
+        # referral and savings are neither summed nor rewritten.
+        def self.tender_totals_plan(issue, roles: nil)
           return { status: :no_parent } unless issue.parent_id
           unless (Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust)).include?(issue.tracker_id.to_i)
             return { status: :not_applicable, tracker_id: issue.tracker_id }
           end
 
-          observed = Configuration.tender_field_id(:observed)
-          referral = Configuration.tender_field_id(:referral)
-          paid = Configuration.tender_field_id(:paid)
-          unpaid = Configuration.tender_field_id(:unpaid)
-          submitted = Configuration.tender_field_id(:submitted)
-          savings = Configuration.tender_field_id(:savings)
-          field_ids = [observed, referral, paid, unpaid, submitted, savings]
+          selected = roles.nil? ? TENDER_ROLES : (Array(roles).map(&:to_sym) & TENDER_ROLES)
+          return { status: :no_roles } if selected.empty?
 
-          own = stored_financial_values(issue.id, [observed, referral]).transform_values { |value| Services::FinancialMath.decimal(value) }
-          own_observed = own.fetch(observed, BigDecimal('0'))
-          own_referral = own.fetch(referral, BigDecimal('0'))
-          issue_savings = own_referral.zero? ? 0 : own_observed - own_referral
+          ids = TENDER_ROLES.to_h { |role| [role, Configuration.tender_field_id(role)] }
+          observed = ids.fetch(:observed)
+          referral = ids.fetch(:referral)
+          savings = ids.fetch(:savings)
+          with_savings = selected.include?(:savings)
+          summed_roles = selected - [:savings]
+          # Savings is derived from the observed and referral totals.
+          summed_roles |= %i[observed referral] if with_savings
+          field_ids = selected.map { |role| ids.fetch(role) }
+
+          issue_savings = nil
+          if with_savings
+            own = stored_financial_values(issue.id, [observed, referral]).transform_values { |value| Services::FinancialMath.decimal(value) }
+            own_observed = own.fetch(observed, BigDecimal('0'))
+            own_referral = own.fetch(referral, BigDecimal('0'))
+            issue_savings = own_referral.zero? ? BigDecimal('0') : own_observed - own_referral
+          end
 
           children = Issue.where(parent_id: issue.parent_id,
                                  tracker_id: Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust))
-          totals = Services::CustomValueSum.call_many(scope: children, field_ids: [observed, referral, paid, unpaid, submitted])
-          parent_updates = {
-            observed => totals[observed],
-            referral => totals[referral],
-            paid => totals[paid],
-            unpaid => totals[unpaid],
-            submitted => totals[submitted],
-            savings => totals[referral].zero? ? 0 : totals[observed] - totals[referral]
-          }
-          { status: :ready, savings_field: savings, field_ids: field_ids, issue_savings: issue_savings,
-            parent_updates: parent_updates }
+          totals = Services::CustomValueSum.call_many(scope: children, field_ids: summed_roles.map { |role| ids.fetch(role) })
+          parent_updates = {}
+          (selected - [:savings]).each { |role| parent_updates[ids.fetch(role)] = totals.fetch(ids.fetch(role)) }
+          if with_savings
+            parent_updates[savings] = totals.fetch(referral).zero? ? BigDecimal('0') : totals.fetch(observed) - totals.fetch(referral)
+          end
+          { status: :ready, savings_field: with_savings ? savings : nil, field_ids: field_ids, issue_savings: issue_savings,
+            parent_updates: parent_updates, roles: selected }
         end
 
-        # Keep all six financial totals on the tender synchronized with its
-        # direct settlement/trust children after their own rollups complete.
-        def self.refresh_tender_observed(issue)
-          plan = tender_totals_plan(issue)
+        # Keep the financial totals on the tender synchronized with its direct
+        # settlement/trust children after their own rollups complete. By default
+        # all six are refreshed; `roles` restricts the work to the named ones.
+        def self.refresh_tender_observed(issue, roles: nil)
+          plan = tender_totals_plan(issue, roles: roles)
           return plan unless plan[:status] == :ready
 
           parent_before = stored_financial_values(issue.parent_id, plan[:field_ids])
-          write_values(issue.id, plan[:savings_field] => plan[:issue_savings])
+          write_values(issue.id, plan[:savings_field] => plan[:issue_savings]) if plan[:savings_field]
           write_values(issue.parent_id, plan[:parent_updates])
           { status: :updated, parent_id: issue.parent_id, source_savings: plan[:issue_savings],
-            parent_before: parent_before, parent_after: plan[:parent_updates] }
+            parent_before: parent_before, parent_after: plan[:parent_updates], roles: plan[:roles] }
         end
         private_class_method :refresh_tender_observed
 
@@ -128,8 +139,8 @@ module RedmineMyRules
           rule ? configured_tender_rule(rule)[:trackers] : []
         end
 
-        def self.refresh_tender_observed_for_issue(issue)
-          refresh_tender_observed(issue)
+        def self.refresh_tender_observed_for_issue(issue, roles: nil)
+          refresh_tender_observed(issue, roles: roles)
         end
 
         def self.configured_tender_rule(rule)

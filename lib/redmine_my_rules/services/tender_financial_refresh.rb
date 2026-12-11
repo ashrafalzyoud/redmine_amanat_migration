@@ -84,6 +84,8 @@ module RedmineMyRules
 
         selective_roles = issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment) && issue.instance_variable_get(Services::FinancialDelta::IVAR) && missing_rollups.empty? ? Services::FinancialDelta::PAYMENT_ROLES : nil
         tender_rollup_result = Rules::Rollups::FinancialRollups.refresh_tender_observed_for_issue(settlement_item, roles: selective_roles)
+        # Cheap tripwire: a payment-only change must never touch observed/referral/savings.
+        log(:debug, "tender_rollup_roles source_issue_id=#{issue.id} roles=#{tender_rollup_result[:roles].inspect}")
         log(:debug, "tender_rollup source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} result=#{tender_rollup_result.inspect}")
         if tender_rollup_result[:status] == :updated
           completed_steps << "العطاء ##{tender_rollup_result[:parent_id]} (الحقول المالية الستة) تم تحديثه والتحقق منه"
@@ -185,6 +187,10 @@ module RedmineMyRules
         log(:debug, "complete source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} position_id=#{position.id} reserve_id=#{reserve.id} relation=#{link_state}")
         status
       rescue StandardError => e
+        # A deadlock already rolled the transaction back: continuing would save a
+        # half-updated tree. Let the outer retry (or the error page) handle it.
+        raise if Services::DeadlockRetry.deadlock?(e)
+
         message = partial_progress_message(completed_steps || [], "توقف التحديث بسبب خطأ #{e.class}: #{e.message}")
         set_result(issue, :error, message, completed_steps: completed_steps || [], exception: e.class.name, error: e.message)
         log(:error, "exception issue_id=#{issue&.id} class=#{e.class} message=#{e.message.inspect} backtrace=#{Array(e.backtrace).join(' | ')}")
@@ -386,12 +392,12 @@ module RedmineMyRules
         end
         company_updates = {}
         if include_submitted
-          submitted_total = Services::CustomValueSum.call(scope: payment_scope, field_id: submitted_field).to_f.round(3)
+          submitted_total = Services::CustomValueSum.call(scope: payment_scope, field_id: submitted_field).round(3)
           company_updates[submitted_field] = submitted_total
         end
 
         if include_paid
-          company_paid = Services::CustomValueSum.call(scope: paid_scope, field_id: paid_field).to_f.round(3)
+          company_paid = Services::CustomValueSum.call(scope: paid_scope, field_id: paid_field).round(3)
           company_referral = stored_field_value(company, referral_field)
           company_updates[paid_field] = company_paid
           company_updates[unpaid_field] = (company_referral - company_paid).round(3)
@@ -403,10 +409,10 @@ module RedmineMyRules
                                                              field_ids: [paid_field, submitted_field])
         settlement_updates = {}
         if include_submitted
-          settlement_updates[submitted_field] = company_totals[submitted_field].to_f.round(3)
+          settlement_updates[submitted_field] = company_totals[submitted_field].round(3)
         end
         if include_paid
-          settlement_paid = company_totals[paid_field].to_f.round(3)
+          settlement_paid = company_totals[paid_field].round(3)
           settlement_referral = stored_field_value(settlement_item, referral_field)
           settlement_updates[paid_field] = settlement_paid
           settlement_updates[unpaid_field] = (settlement_referral - settlement_paid).round(3)
@@ -429,8 +435,8 @@ module RedmineMyRules
       private_class_method :refresh_payment_totals
 
       def self.stored_field_value(issue, field_id)
-        CustomValue.where(customized_type: 'Issue', customized_id: issue.id,
-                          custom_field_id: field_id).pick(:value).to_f
+        FinancialMath.decimal(CustomValue.where(customized_type: 'Issue', customized_id: issue.id,
+                                                custom_field_id: field_id).pick(:value))
       end
       private_class_method :stored_field_value
 
@@ -442,7 +448,8 @@ module RedmineMyRules
                                                               custom_field_id: field_id)
             next if !custom_value.new_record? && FinancialMath.same_numeric_value?(custom_value.value, value)
 
-            custom_value.value = value.to_s
+            # Always store a plain decimal string, never BigDecimal's scientific form.
+            custom_value.value = FinancialMath.stored_value(value)
             custom_value.save!(validate: false)
           end
         end
@@ -539,14 +546,12 @@ module RedmineMyRules
         company_values = Rails.logger.debug? ? CustomValue.where(customized_type: 'Issue',
                                            customized_id: companies.reselect('issues.id'),
                                            custom_field_id: referral_field).pluck(:customized_id, :value) : []
-        referral_total = Services::CustomValueSum.call(scope: companies, field_id: referral_field).to_f.round(3)
-        observed = CustomValue.where(customized_type: 'Issue', customized_id: settlement_item.id,
-                                     custom_field_id: observed_field).pick(:value).to_f
+        referral_total = Services::CustomValueSum.call(scope: companies, field_id: referral_field).round(3)
+        observed = stored_field_value(settlement_item, observed_field)
         before = source_financial_snapshot(settlement_item)
-        paid = CustomValue.where(customized_type: 'Issue', customized_id: settlement_item.id,
-                                 custom_field_id: paid_field).pick(:value).to_f
+        paid = stored_field_value(settlement_item, paid_field)
         # unpaid = referral - paid, the same formula as the payments rollup.
-        updates = { referral_field => referral_total, savings_field => (referral_total.zero? ? 0.0 : (observed - referral_total).round(3)),
+        updates = { referral_field => referral_total, savings_field => (referral_total.zero? ? BigDecimal('0') : (observed - referral_total).round(3)),
                     unpaid_field => (referral_total - paid).round(3) }
 
         persist_issue_values(settlement_item.id, updates)
@@ -574,9 +579,10 @@ module RedmineMyRules
         scope = Issue.joins(:custom_values).where(project_id: issue.project_id,
                                                   tracker_id: Configuration.id(:trackers, :tender_financial_position),
                                                   custom_values: { custom_field_id: criteria[:field_id], value: criteria[:value].to_s })
-        match_count = scope.distinct.count('issues.id')
         match = scope.order(:id).first
-        log(:debug, "position_match_result issue_id=#{issue.id} criteria=#{criteria.inspect} match_count=#{match_count} position_id=#{match&.id.inspect}")
+        # The count only feeds the debug line; skip the extra query otherwise.
+        match_count = Rails.logger.debug? ? scope.distinct.count('issues.id') : nil
+        log(:debug, "position_match_result issue_id=#{issue.id} criteria=#{criteria.inspect} match_count=#{match_count.inspect} position_id=#{match&.id.inspect}")
         match
       end
       private_class_method :matching_position

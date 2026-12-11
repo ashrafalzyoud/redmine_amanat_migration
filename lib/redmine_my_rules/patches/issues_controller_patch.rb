@@ -4,12 +4,18 @@ module RedmineMyRules
   module Patches
     module IssuesControllerPatch
       def self.included(base)
+        base.around_action :redmine_my_rules_retry_on_deadlock, only: %i[create update bulk_update]
         base.after_action :redmine_my_rules_show_tender_financial_result, only: %i[create update]
         base.before_action :redmine_my_rules_show_tender_link_diagnostic, only: :show
         Rails.logger.info("[redmine_my_rules][callbacks] attached controller=IssuesController version=#{RedmineMyRules::BUILD_VERSION}")
       end
 
       private
+
+      # Retries the whole action after a deadlock rollback (opt-in setting).
+      def redmine_my_rules_retry_on_deadlock(&block)
+        Services::DeadlockRetry.call(context: "#{controller_name}##{action_name}", &block)
+      end
 
       def redmine_my_rules_show_tender_financial_result
         Rails.logger.debug("[redmine_my_rules][callbacks] issue_save_after_action action=#{action_name} issue_id=#{@issue&.id.inspect} project_id=#{@issue&.project_id.inspect} persisted=#{@issue&.persisted?}")
