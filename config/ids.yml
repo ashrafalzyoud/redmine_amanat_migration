@@ -23,7 +23,7 @@ fields:
   paid_amount: 292
   unpaid_amount: 293
   referral_value: 294
-  referral_remaining: 295
+  savings: 295
   submitted_amount: 239
   tender_tracker_type: 448
   tender_budget_key: 541
