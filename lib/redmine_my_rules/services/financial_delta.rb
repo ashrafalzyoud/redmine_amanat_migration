@@ -75,6 +75,10 @@ module RedmineMyRules
         return false unless context && position.id == context[:position_id] && reserve.id == context[:reserve_id]
         return false unless issue.parent_id == context[:parent_id] && position.parent_id == reserve.id
         return false if %w[project_id tracker_id parent_id status_id done_ratio].any? { |key| issue.respond_to?("saved_change_to_#{key}?") && issue.public_send("saved_change_to_#{key}?") }
+        # One save applies its delta once: a second call for the same save
+        # (another callback, a re-run) must not subtract or add it again.
+        return true if context[:applied]
+
         fields = context.fetch(:fields)
         after = read(context.fetch(:source_id), fields.values)
         deltas = ROLES.to_h { |role| [SUMMARY.fetch(role), after.fetch(fields.fetch(role)) - context.fetch(:before).fetch(fields.fetch(role))] }
@@ -114,6 +118,7 @@ module RedmineMyRules
           write(position.id, position_updates)
           write(reserve.id, reserve_updates)
         end
+        context[:applied] = true
         true
       rescue ArgumentError, KeyError
         false

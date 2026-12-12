@@ -85,12 +85,10 @@ module RedmineMyRules
           completed_steps << "بند التسديد/الأمانات ##{settlement_item.id} (الإحالة والوفر) تم تحديثهما والتحقق منهما"
         elsif !family && tracker == Configuration.tender_tracker_id(:payment)
           paid_workflow = 'طريقة احتساب مسدد العطاءات'
-          paid_status = Configuration.id(:statuses, :paid)
-          previous_status = issue.respond_to?(:status_id_before_last_save) ? issue.status_id_before_last_save.to_i : 0
           payment_rollup_result = refresh_payment_totals(
             issue,
             settlement_item,
-            include_paid: [issue.status_id.to_i, previous_status].include?(paid_status) &&
+            include_paid: paid_status_involved?(issue) &&
                           WorkflowRunner.enabled_for_workflow_name?(paid_workflow, issue),
             include_submitted: WorkflowRunner.enabled_for_workflow_name?('طريقة مرفوع تسديد عطاءات', issue)
           )
@@ -461,6 +459,14 @@ module RedmineMyRules
       end
       private_class_method :refresh_trigger_tracker_ids
 
+      # The paid total must be rebuilt when the payment is paid now OR was paid
+      # before this save (entering, leaving, or being cancelled from "paid").
+      def self.paid_status_involved?(issue)
+        paid_status = Configuration.id(:statuses, :paid)
+        previous = issue.respond_to?(:status_id_before_last_save) ? issue.status_id_before_last_save.to_i : 0
+        [issue.status_id.to_i, previous].include?(paid_status)
+      end
+
       def self.refresh_trigger?(issue)
         WorkflowRunner.financial_project?(issue.project) && supported_tracker?(issue)
       end
@@ -539,9 +545,7 @@ module RedmineMyRules
           ['طريقة احتساب احالة العطاء']
         elsif tracker == Configuration.tender_tracker_id(:payment)
           workflows = ['طريقة مرفوع تسديد عطاءات']
-          previous_status = issue.respond_to?(:status_id_before_last_save) ? issue.status_id_before_last_save.to_i : 0
-          paid_status = Configuration.id(:statuses, :paid)
-          workflows << 'طريقة احتساب مسدد العطاءات' if [issue.status_id.to_i, previous_status].include?(paid_status)
+          workflows << 'طريقة احتساب مسدد العطاءات' if paid_status_involved?(issue)
           workflows
         else
           []
