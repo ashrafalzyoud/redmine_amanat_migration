@@ -78,3 +78,58 @@ class DuplicateRuleCheckTest < Minitest::Test
     assert_equal 1, Rails::LOG.string.scan('will run twice per save').size
   end
 end
+
+class DuplicateRuleSkipPolicyTest < DuplicateRuleCheckTest
+  # Reuse the fake CustomWorkflow helpers, not the parent's tests.
+  DuplicateRuleCheckTest.instance_methods(false).grep(/\Atest_/).each { |name| undef_method(name) }
+
+  def setup
+    super
+    reset_settings!
+    C.reset_cache!
+  end
+
+  def teardown
+    C.reset_cache!
+    super
+  end
+
+  def policy!(value)
+    Setting.plugin_redmine_amanat_migration = { 'duplicate_rule_policy' => value }
+    RedmineMyRules::Configuration.send(:memo)
+  end
+
+  def test_default_policy_never_skips
+    install([{ name: a_real_rule_name, active: true }])
+    refute C.skip?(a_real_rule_name)
+    assert_equal 'warn', C.policy
+  end
+
+  def test_skip_policy_skips_only_rules_active_in_custom_workflows
+    policy!('skip_my_rules')
+    install([{ name: " #{a_real_rule_name} ", active: true }, { name: 'other', active: false }])
+    assert C.skip?(a_real_rule_name)
+    refute C.skip?('a rule custom workflows does not have')
+  end
+
+  def test_inactive_custom_workflow_does_not_cause_a_skip
+    policy!('skip_my_rules')
+    install([{ name: a_real_rule_name, active: false }])
+    refute C.skip?(a_real_rule_name)
+  end
+
+  def test_skip_policy_without_the_plugin_installed_skips_nothing
+    policy!('skip_my_rules')
+    refute C.skip?(a_real_rule_name)
+  end
+
+  def test_database_errors_never_skip_a_rule
+    policy!('skip_my_rules')
+    install([])
+    original = FakeCustomWorkflow.method(:where)
+    FakeCustomWorkflow.singleton_class.send(:define_method, :where) { |**| raise 'db down' }
+    refute C.skip?(a_real_rule_name)
+  ensure
+    FakeCustomWorkflow.singleton_class.send(:define_method, :where, original) if original
+  end
+end

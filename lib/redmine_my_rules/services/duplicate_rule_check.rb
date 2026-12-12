@@ -5,9 +5,15 @@ module RedmineMyRules
     # Read-only. My Rules replaces the redmine_custom_workflows plugin by running the
     # same scripts itself. If that plugin is still installed with active workflows of
     # the same names, every save runs the rule twice (two deductions, two rollups).
-    # This only reports the overlap; it never disables or changes anything.
+    # By default this only reports the overlap. With the setting
+    # duplicate_rule_policy = skip_my_rules, My Rules itself skips a rule while a
+    # Custom Workflows rule of the same name is active, so the rule runs once.
+    # It never deactivates or edits anything in Custom Workflows.
     module DuplicateRuleCheck
       module_function
+
+      POLICY_SKIP = 'skip_my_rules'
+      CACHE_SECONDS = 30
 
       def normalize(name)
         name.to_s.gsub(/[[:space:]]+/, ' ').strip
@@ -45,6 +51,56 @@ module RedmineMyRules
         { status: :unknown, error: "#{e.class}: #{e.message}" }
       end
 
+      def policy
+        Configuration.setting('duplicate_rule_policy').to_s == POLICY_SKIP ? POLICY_SKIP : 'warn'
+      rescue StandardError
+        'warn'
+      end
+
+      # Normalised names of active Custom Workflows, cached for a short time so a
+      # save does not query on every rule. Empty when the plugin is absent.
+      def active_names
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        cached = @active_names_cache
+        return cached[:names] if cached && now - cached[:at] < CACHE_SECONDS
+
+        klass = model
+        names = if klass
+                  scope = klass.column_names.include?('active') ? klass.where(active: true) : klass.all
+                  scope.pluck(:name).map { |n| normalize(n) }.reject(&:empty?)
+                else
+                  []
+                end
+        @active_names_cache = { names: names.freeze, at: now }
+        names
+      rescue StandardError
+        []
+      end
+
+      def reset_cache!
+        @active_names_cache = nil
+        @skip_logged = nil
+      end
+
+      # True when My Rules must not run this rule because Custom Workflows runs it.
+      def skip?(rule_name)
+        return false unless policy == POLICY_SKIP
+
+        skipped = active_names.include?(normalize(rule_name))
+        log_skip_once(rule_name) if skipped
+        skipped
+      rescue StandardError
+        false
+      end
+
+      def log_skip_once(rule_name)
+        @skip_logged ||= {}
+        return if @skip_logged[rule_name]
+
+        @skip_logged[rule_name] = true
+        Rails.logger.warn("[redmine_my_rules][duplicate_rules] skipped '#{rule_name}': an active Custom Workflows rule with the same name runs it")
+      end
+
       # One log line per process at boot; never raises.
       def warn_once
         return if @warned
@@ -52,6 +108,7 @@ module RedmineMyRules
         @warned = true
         result = call
         return unless result[:status] == :overlap
+        return Rails.logger.info("[redmine_my_rules][duplicate_rules] policy=skip_my_rules: #{result[:overlaps].size} overlapping rule(s) run only from Custom Workflows") if policy == POLICY_SKIP
 
         Rails.logger.error("[redmine_my_rules][duplicate_rules] #{result[:overlaps].size} rule(s) exist and are ACTIVE in both My Rules " \
                            "and Custom Workflows and will run twice per save: #{result[:overlaps].first(10).inspect}. " \

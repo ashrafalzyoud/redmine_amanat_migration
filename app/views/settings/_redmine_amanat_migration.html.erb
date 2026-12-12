@@ -1,5 +1,7 @@
 <% duplicate_rules = (RedmineMyRules::Services::DuplicateRuleCheck.call rescue { status: :unknown }) %>
-<% if duplicate_rules[:status] == :overlap %>
+<% if duplicate_rules[:status] == :overlap && RedmineMyRules::Services::DuplicateRuleCheck.policy == 'skip_my_rules' %>
+<div class="flash notice" dir="rtl">قواعد مكررة بين My Rules وCustom Workflows (<%= duplicate_rules[:overlaps].size %>): تُنفَّذ من Custom Workflows فقط، وتتخطاها My Rules حسب الإعداد أدناه.</div>
+<% elsif duplicate_rules[:status] == :overlap %>
 <div class="flash error" dir="rtl"><strong>تحذير: قواعد مكررة.</strong> هذه القواعد مفعّلة في My Rules وفي Custom Workflows معاً وستُنفَّذ مرتين عند كل حفظ (خصم أو تجميع مضاعف): <%= duplicate_rules[:overlaps].first(15).join('، ') %><%= ' …' if duplicate_rules[:overlaps].size > 15 %>. عطّل نسخ Custom Workflows بعد التأكد من عمل My Rules.</div>
 <% end %>
 <% configs = RedmineAmanatMigration::Configuration.options %>
@@ -322,6 +324,9 @@
 <label>تنبيه عند تجاوز زمن تنفيذ القاعدة (ms، 0 = معطل) <%= number_field_tag 'settings[performance_alert_ms]', configs['performance_alert_ms'].presence || 0, min: 0 %></label></p>
 
 <p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'مدير قواعد سير العمل', amanat_rules_manager_path %></p>
+
+<p><label>القواعد المكررة مع Custom Workflows
+<%= select_tag 'settings[duplicate_rule_policy]', options_for_select([['تنبيه فقط (الافتراضي)', 'warn'], ['تخطّي نسخة My Rules المكررة (تُنفَّذ مرة واحدة من Custom Workflows)', 'skip_my_rules']], configs['duplicate_rule_policy'].presence || 'warn') %></label></p>
 
 <p><%= hidden_field_tag 'settings[selective_financial_refresh]', '0' %><%= check_box_tag 'settings[selective_financial_refresh]', '1', configs['selective_financial_refresh'].to_s == '1' %> تجريبي: تجاوز التحديث المالي عند عدم تغير الحقول المالية</p>
 
