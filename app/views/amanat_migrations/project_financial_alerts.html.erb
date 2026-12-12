@@ -2,26 +2,24 @@
 <% @page_heading = 'تنبيهات الموقف المالي' %>
 <%= render 'project_header' %>
 <div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page amanat-financial-alerts-page" dir="rtl">
-  <% alert_rows = @positions.map do |row|
-       remaining = (BigDecimal(row[:overview_values][:annual_budget].to_s) - BigDecimal(row[:totals][:observed].to_s)).round(3)
-       savings = (BigDecimal(row[:totals][:observed].to_s) - BigDecimal(row[:totals][:referral].to_s)).round(3)
-       row.merge(alert_remaining: remaining, alert_savings: savings)
-     end
-     negative_remaining_rows = alert_rows.select { |row| row[:alert_remaining].negative? }
-     negative_savings_rows = alert_rows.select { |row| row[:alert_savings].negative? }
-     trust_tracker_ids = RedmineMyRules::Configuration.tender_tracker_ids(:trust) %>
+  <% thresholds = RedmineAmanatMigration::FinancialReports.alert_thresholds(RedmineAmanatMigration::Configuration.options)
+     found = RedmineAmanatMigration::FinancialReports.alerts(@positions, thresholds)
+     trust_tracker_ids = RedmineMyRules::Configuration.tender_tracker_ids(:trust)
+     fmt = ->(value) { value.to_s('F').sub(/\.0\z/, '') } %>
 
-  <% [
-       { title: 'مواقف المتبقي السالب', description: 'المتبقي محسوب من المخصص السنوي (454) ناقص المرصود (456).', rows: negative_remaining_rows },
-       { title: 'مواقف الوفر المالي السالب', description: 'الوفر محسوب من المرصود (456) ناقص الإحالة (458).', rows: negative_savings_rows }
-     ].each do |alert| %>
+  <% ([
+       { title: 'مواقف المتبقي دون الحد', description: "المتبقي = المخصص السنوي (454) ناقص المرصود (456)، والحد المضبوط #{fmt.call(thresholds[:remaining_below])} (الإعداد في إعدادات الإضافة).", rows: found[:remaining] },
+       { title: 'مواقف الوفر المالي دون الحد', description: "الوفر = المرصود (456) ناقص الإحالة (458)، والحد المضبوط #{fmt.call(thresholds[:savings_below])}.", rows: found[:savings] }
+     ] + (thresholds[:remaining_percent_below] ? [
+       { title: 'مواقف قاربت على النفاد', description: "المتبقي أقل من #{fmt.call(thresholds[:remaining_percent_below])}% من المخصص السنوي وما زال غير سالب.", rows: found[:low_percent] }
+     ] : [])).each do |alert| %>
     <section class="amanat-dashboard-card amanat-financial-alert-card">
       <div class="amanat-dashboard-section-head">
         <div><h3><%= alert[:title] %></h3><p><%= alert[:description] %></p></div>
         <span class="amanat-dashboard-count"><%= number_with_delimiter(alert[:rows].length) %> موقفاً</span>
       </div>
       <% if alert[:rows].empty? %>
-        <p class="amanat-dashboard-empty">لا توجد مواقف بقيمة سالبة في هذا الجدول.</p>
+        <p class="amanat-dashboard-empty">لا توجد مواقف تحت الحد المضبوط في هذا الجدول.</p>
       <% else %>
         <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-financial-detail-table amanat-financial-alert-table">
           <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th></tr></thead>

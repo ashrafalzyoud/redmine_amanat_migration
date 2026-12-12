@@ -118,3 +118,50 @@ class FinancialReportsTest < Minitest::Test
     assert_empty R.unlinked(rows, related_ids: [1], reserve_ids: [900])
   end
 end
+
+class FinancialAlertsTest < Minitest::Test
+  R = RedmineAmanatMigration::FinancialReports
+  Issue = Struct.new(:id)
+
+  def row(id, budget:, observed:, referral: 0)
+    { issue: Issue.new(id),
+      totals: { observed: observed, referral: referral, paid: 0, unpaid: 0, submitted: 0, savings: 0 },
+      overview_values: { annual_budget: budget, remaining_budget: 0 } }
+  end
+
+  def defaults = R.alert_thresholds({})
+
+  def ids(list) = list.map { |r| r[:issue].id }
+
+  def test_default_thresholds_alert_only_on_negative_amounts
+    found = R.alerts([row(1, budget: 100, observed: 120), row(2, budget: 100, observed: 100), row(3, budget: 100, observed: 50, referral: 60)], defaults)
+    assert_equal [1], ids(found[:remaining])
+    assert_equal [3], ids(found[:savings])
+    assert_empty found[:low_percent]
+  end
+
+  def test_remaining_threshold_is_configurable
+    thresholds = R.alert_thresholds('alert_remaining_below' => '500')
+    found = R.alerts([row(1, budget: 1000, observed: 700), row(2, budget: 1000, observed: 400)], thresholds)
+    assert_equal [1], ids(found[:remaining])
+  end
+
+  def test_percentage_alert_flags_positions_close_to_exhausted_but_not_negative
+    thresholds = R.alert_thresholds('alert_remaining_percent_below' => '10')
+    found = R.alerts([row(1, budget: 1000, observed: 950), row(2, budget: 1000, observed: 500), row(3, budget: 1000, observed: 1100), row(4, budget: 0, observed: 0)], thresholds)
+    assert_equal [1], ids(found[:low_percent])      # 5% left
+    assert_equal [3], ids(found[:remaining])        # negative goes to its own list, not both
+    assert_in_delta 5.0, found[:low_percent].first[:alert_remaining_percent].to_f, 0.001
+  end
+
+  def test_percentage_alert_is_off_when_blank
+    assert_nil defaults[:remaining_percent_below]
+    assert_empty R.alerts([row(1, budget: 1000, observed: 999)], defaults)[:low_percent]
+  end
+
+  def test_amounts_are_exact_decimals
+    found = R.alerts([row(1, budget: '0.3', observed: '0.1'.to_d + '0.2'.to_d)], defaults) rescue nil
+    found = R.alerts([row(1, budget: BigDecimal('0.3'), observed: BigDecimal('0.1') + BigDecimal('0.2'))], defaults)
+    assert_empty found[:remaining], '0.1 + 0.2 must equal 0.3 exactly'
+  end
+end

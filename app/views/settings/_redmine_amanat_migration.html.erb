@@ -328,6 +328,10 @@
 <p><label>القواعد المكررة مع Custom Workflows
 <%= select_tag 'settings[duplicate_rule_policy]', options_for_select([['تنبيه فقط (الافتراضي)', 'warn'], ['تخطّي نسخة My Rules المكررة (تُنفَّذ مرة واحدة من Custom Workflows)', 'skip_my_rules']], configs['duplicate_rule_policy'].presence || 'warn') %></label></p>
 
+<p><label>تنبيه المتبقي عندما يقل عن (مبلغ، الافتراضي 0) <%= number_field_tag 'settings[alert_remaining_below]', configs['alert_remaining_below'].presence || 0, step: '0.001' %></label>
+<label>تنبيه الوفر عندما يقل عن (مبلغ، الافتراضي 0) <%= number_field_tag 'settings[alert_savings_below]', configs['alert_savings_below'].presence || 0, step: '0.001' %></label>
+<label>تنبيه «قارب على النفاد» عندما يقل المتبقي عن (% من المخصص، فارغ = معطل) <%= number_field_tag 'settings[alert_remaining_percent_below]', configs['alert_remaining_percent_below'], min: 0, max: 100, step: '0.01' %></label>
+
 <p><%= hidden_field_tag 'settings[selective_financial_refresh]', '0' %><%= check_box_tag 'settings[selective_financial_refresh]', '1', configs['selective_financial_refresh'].to_s == '1' %> تجريبي: تجاوز التحديث المالي عند عدم تغير الحقول المالية</p>
 
 <p><%= hidden_field_tag 'settings[cached_budget_validation]', '0' %><%= check_box_tag 'settings[cached_budget_validation]', '1', configs['cached_budget_validation'].to_s == '1' %> تجريبي: التحقق من المخصص باستخدام الرصيد المخزن (184) بعد المطابقة الشاملة؛ لا تفعل على الإنتاج قبل اختبار التزامن</p>

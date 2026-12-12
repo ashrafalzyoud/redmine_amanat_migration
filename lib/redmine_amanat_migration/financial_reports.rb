@@ -45,6 +45,34 @@ module RedmineAmanatMigration
       }
     end
 
+    # Alert thresholds come from the plugin settings. Blank = the default of 0
+    # (alert on a negative amount); the percentage alert is off when blank.
+    def self.alert_thresholds(options)
+      options ||= {}
+      percent = options['alert_remaining_percent_below'].to_s.strip
+      { remaining_below: dec(options['alert_remaining_below']), savings_below: dec(options['alert_savings_below']),
+        remaining_percent_below: percent.empty? ? nil : dec(percent) }
+    end
+
+    # Rows below the configured thresholds. Each row is the dashboard row plus
+    # :alert_remaining, :alert_savings and :alert_remaining_percent. A position
+    # with a zero or negative budget never counts as "low percentage".
+    def self.alerts(rows, thresholds)
+      result = { remaining: [], savings: [], low_percent: [] }
+      rows.each do |row|
+        f = figures(row)
+        remaining = (f[:budget] - f[:observed]).round(3)
+        savings = (f[:observed] - f[:referral]).round(3)
+        percent = f[:budget].positive? ? (remaining / f[:budget] * 100).round(2) : nil
+        enriched = row.merge(alert_remaining: remaining, alert_savings: savings, alert_remaining_percent: percent)
+        result[:remaining] << enriched if remaining < thresholds[:remaining_below]
+        result[:savings] << enriched if savings < thresholds[:savings_below]
+        limit = thresholds[:remaining_percent_below]
+        result[:low_percent] << enriched if limit && percent && percent < limit && remaining >= thresholds[:remaining_below]
+      end
+      result
+    end
+
     # Health check: returns only rows with findings, each { row:, codes: [...] }.
     def self.health(rows)
       rows.filter_map do |row|
