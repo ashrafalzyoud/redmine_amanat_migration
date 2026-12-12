@@ -24,6 +24,7 @@ require_relative 'redmine_my_rules/workflow_runner'
 require_relative 'redmine_my_rules/services/duplicate_rule_check'
 require_relative 'redmine_my_rules/services/rule_simulator'
 require_relative 'redmine_my_rules/services/position_audit'
+require_relative 'redmine_my_rules/services/item_rebuild'
 require_relative 'redmine_my_rules/patches/issue_patch'
 require_relative 'redmine_my_rules/patches/workflow_patch'
 require_relative 'redmine_my_rules/patches/issues_controller_patch'
@@ -31,7 +32,7 @@ require_relative 'redmine_my_rules/patches/projects_controller_patch'
 require_relative 'redmine_my_rules/patches/projects_helper_patch'
 
 module RedmineMyRules
-  BUILD_VERSION = '0.14.0.beta17-20261212'
+  BUILD_VERSION = '0.14.0.beta18-20261212'
   WORKFLOW_SUPPRESSION_KEY = :redmine_my_rules_workflow_suppressed
 
   # Temporarily suppress all My Rules callbacks within one synchronous

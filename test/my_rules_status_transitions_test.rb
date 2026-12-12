@@ -48,6 +48,13 @@ class StatusTransitionsTest < Minitest::Test
     assert R.paid_status_involved?(Struct.new(:status_id).new(@paid))
     refute R.paid_status_involved?(Struct.new(:status_id).new(@other))
   end
+
+  def test_a_forced_rebuild_always_includes_the_paid_total
+    issue = Payment.new(@other, @other2)
+    refute R.paid_status_involved?(issue)
+    issue.instance_variable_set(:@redmine_my_rules_force_paid, true)
+    assert R.paid_status_involved?(issue)
+  end
 end
 
 class DeltaAppliedOnceTest < Minitest::Test

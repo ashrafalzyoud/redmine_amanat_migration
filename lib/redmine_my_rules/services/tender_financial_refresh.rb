@@ -5,7 +5,7 @@ module RedmineMyRules
     # Recalculates the matching financial position and annual reserve after a
     # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.14.0.beta17-20261212'
+      BUILD_VERSION = '0.14.0.beta18-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze
@@ -313,14 +313,18 @@ module RedmineMyRules
 
       # Same item scope the position calculation sums.
       def self.position_item_count(position, trust_item)
+        position_item_scope(position, trust_item).distinct.count('issues.id')
+      end
+
+      # The items a position sums (same scope the calculator uses).
+      def self.position_item_scope(position, trust_item)
         type = position.custom_field_value(448).to_i
-        scope = if trust_item
-                  Issue.joins(:custom_values).where(project_id: position.project_id, tracker_id: type,
-                                                   custom_values: { custom_field_id: 541, value: position.custom_field_value(541).to_i.to_s })
-                else
-                  Issue.where(project_id: position.project_id, tracker_id: type)
-                end
-        scope.distinct.count('issues.id')
+        if trust_item
+          Issue.joins(:custom_values).where(project_id: position.project_id, tracker_id: type,
+                                           custom_values: { custom_field_id: 541, value: position.custom_field_value(541).to_i.to_s })
+        else
+          Issue.where(project_id: position.project_id, tracker_id: type)
+        end
       end
       private_class_method :position_item_count
 
@@ -462,6 +466,8 @@ module RedmineMyRules
       # The paid total must be rebuilt when the payment is paid now OR was paid
       # before this save (entering, leaving, or being cancelled from "paid").
       def self.paid_status_involved?(issue)
+        return true if issue.instance_variable_get(:@redmine_my_rules_force_paid)
+
         paid_status = Configuration.id(:statuses, :paid)
         previous = issue.respond_to?(:status_id_before_last_save) ? issue.status_id_before_last_save.to_i : 0
         [issue.status_id.to_i, previous].include?(paid_status)

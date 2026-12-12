@@ -606,3 +606,11 @@
   -o-transition:background-color 100ms linear;
   transition:background-color 100ms linear;
 }
+
+/* position summary table */
+.amanat-summary-table td { vertical-align: middle; }
+.amanat-summary-position td { background:#eef4f2; }
+.amanat-summary-total td { background:#f6f8f7; font-weight:700; }
+.amanat-summary-actual td { background:#fbfaf3; }
+.amanat-diff-bad { color:#b3261e; font-weight:700; }
+.amanat-diff-ok { color:#1b6b4a; }

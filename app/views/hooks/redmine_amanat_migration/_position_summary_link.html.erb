@@ -1,0 +1,7 @@
+<% if issue.tracker_id.to_i == RedmineMyRules::Configuration.id(:trackers, :tender_financial_position) &&
+      AmanatPositionSummaryController::FINANCIAL_MODULES.any? { |name| issue.project.module_enabled?(name) } &&
+      User.current.allowed_to?(:view_issues, issue.project) %>
+  <div class="attributes" dir="rtl">
+    <p><%= link_to 'جدول بنود الموقف المالي (المخزّن والفعلي)', project_amanat_position_summary_path(issue.project, issue), class: 'icon icon-list' %></p>
+  </div>
+<% end %>

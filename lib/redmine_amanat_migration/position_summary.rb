@@ -1,0 +1,111 @@
+# frozen_string_literal: true
+
+require 'bigdecimal'
+
+module RedmineAmanatMigration
+  # Read-only table for one financial position (184): one block per item with
+  # two lines. Line 1 is what the item stores; line 2 is the actual value
+  # rebuilt from its companies and payments. Equal lines need no update.
+  class PositionSummary
+    ROLES = %i[observed referral paid unpaid submitted].freeze
+    POSITION_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488 }.freeze
+    TOLERANCE = BigDecimal('0.001')
+    MAX_ITEMS = 500
+
+    Result = Struct.new(:position, :rows, :totals, :position_values, :differences, :truncated, :tender_family, keyword_init: true)
+
+    def self.decimal(value)
+      text = value.to_s.strip
+      text.empty? ? BigDecimal('0') : BigDecimal(text)
+    rescue ArgumentError
+      BigDecimal('0')
+    end
+
+    # Roles whose two values differ by more than the tolerance.
+    def self.differing_roles(stored, actual)
+      ROLES.select { |role| (decimal(stored[role]) - decimal(actual[role])).abs >= TOLERANCE }
+    end
+
+    # Actual values of an item from its branches. `companies` is a list of
+    # { referral:, payments: [{ paid:, submitted:, paid_status: }] }.
+    def self.actual_from_branches(observed, companies)
+      referral = companies.sum(BigDecimal('0')) { |c| decimal(c[:referral]) }
+      payments = companies.flat_map { |c| c[:payments] }
+      paid = payments.select { |p| p[:paid_status] }.sum(BigDecimal('0')) { |p| decimal(p[:paid]) }
+      submitted = payments.sum(BigDecimal('0')) { |p| decimal(p[:submitted]) }
+      { observed: decimal(observed), referral: referral, paid: paid, unpaid: referral - paid, submitted: submitted }
+    end
+
+    def self.sum_rows(rows, key)
+      ROLES.to_h { |role| [role, rows.sum(BigDecimal('0')) { |row| decimal(row[key][role]) }] }
+    end
+
+    def initialize(project:, user:, position:)
+      @project = project
+      @user = user
+      @position = position
+    end
+
+    def call
+      config = RedmineMyRules::Configuration
+      trust = config.tender_tracker_ids(:trust).include?(@position.custom_field_value(448).to_i)
+      scope = RedmineMyRules::Services::TenderFinancialRefresh.position_item_scope(@position, trust).visible(@user)
+      items = scope.distinct.order('issues.id').limit(MAX_ITEMS + 1).to_a
+      truncated = items.size > MAX_ITEMS
+      items = items.first(MAX_ITEMS)
+      tender_family = @project.module_enabled?('tenders')
+      stored_fields = ROLES.to_h { |role| [role, config.tender_field_id(role)] }
+      values = custom_values(items.map(&:id), stored_fields.values)
+      tree = tender_family ? branches(items, stored_fields) : {}
+
+      rows = items.map do |item|
+        row_values = values.fetch(item.id, {})
+        stored = ROLES.to_h { |role| [role, self.class.decimal(row_values[stored_fields[role]])] }
+        actual = tender_family ? self.class.actual_from_branches(stored[:observed], tree.fetch(item.id, [])) : nil
+        { issue: item, stored: stored, actual: actual,
+          differing: actual ? self.class.differing_roles(stored, actual) : [],
+          companies: tree.fetch(item.id, []) }
+      end
+
+      totals = self.class.sum_rows(rows, :stored)
+      position_values = ROLES.to_h { |role| [role, self.class.decimal(@position.custom_field_value(POSITION_FIELDS[role]))] }
+      Result.new(position: @position, rows: rows, totals: totals, position_values: position_values,
+                 differences: self.class.differing_roles(totals, position_values),
+                 truncated: truncated, tender_family: tender_family)
+    end
+
+    private
+
+    def custom_values(issue_ids, field_ids)
+      return {} if issue_ids.empty?
+
+      ::CustomValue.where(customized_type: 'Issue', customized_id: issue_ids, custom_field_id: field_ids)
+                   .pluck(:customized_id, :custom_field_id, :value)
+                   .each_with_object(Hash.new { |h, k| h[k] = {} }) { |(id, field, value), h| h[id][field] = value }
+    end
+
+    # { item_id => [{ issue:, referral:, payments: [{ issue:, paid:, submitted:, paid_status: }] }] }
+    def branches(items, fields)
+      config = RedmineMyRules::Configuration
+      return {} if items.empty?
+
+      companies = ::Issue.visible(@user).where(parent_id: items.map(&:id), tracker_id: config.tender_tracker_id(:company)).order(:id).to_a
+      payments = ::Issue.visible(@user).where(parent_id: companies.map(&:id), tracker_id: config.tender_tracker_id(:payment))
+                        .includes(:status).order(:id).to_a
+      company_values = custom_values(companies.map(&:id), [fields[:referral]])
+      payment_values = custom_values(payments.map(&:id), [fields[:paid], fields[:submitted]])
+      paid_status = config.id(:statuses, :paid)
+      payments_by_company = payments.group_by(&:parent_id)
+      companies.group_by(&:parent_id).transform_values do |list|
+        list.map do |company|
+          { issue: company, referral: company_values.dig(company.id, fields[:referral]),
+            payments: payments_by_company.fetch(company.id, []).map do |payment|
+              { issue: payment, paid: payment_values.dig(payment.id, fields[:paid]),
+                submitted: payment_values.dig(payment.id, fields[:submitted]),
+                paid_status: payment.status_id.to_i == paid_status }
+            end }
+        end
+      end
+    end
+  end
+end

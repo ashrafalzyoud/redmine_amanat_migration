@@ -1,0 +1,81 @@
+<% content_for :header_tags do %>
+  <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
+<% end %>
+<% roles = RedmineAmanatMigration::PositionSummary::ROLES %>
+<% labels = { observed: 'المرصود', referral: 'المحال', paid: 'المسدد', unpaid: 'غير المسدد', submitted: 'المرفوع للتسديد' } %>
+<% fmt = ->(value) { number_with_delimiter(value.round(3).to_s('F')) } %>
+<div class="amanat-workspace amanat-summary-page" dir="rtl">
+  <nav class="amanat-position-toolbar">
+    <%= link_to "↩ موقف مالي الإدارة ##{@position.id}", issue_path(@position), class: 'amanat-position-back' %>
+    <span class="amanat-position-project"><%= h(@project.name) %></span>
+  </nav>
+  <h2>جدول بنود الموقف المالي #<%= @position.id %></h2>
+  <p class="amanat-muted">في كل بند سطران: «المخزّن» ما هو مكتوب في البند، و«الفعلي» ما تعطيه شركاته ودفعاته الآن. يظهر زر التحديث فقط عند وجود اختلاف.</p>
+  <% if @summary.truncated %><div class="flash warning">عُرض أول <%= RedmineAmanatMigration::PositionSummary::MAX_ITEMS %> بند فقط.</div><% end %>
+  <% unless @summary.tender_family %>
+    <div class="flash warning">حساب السطر «الفعلي» متاح الآن لمشاريع العطاءات (شركات ودفعات). في مشاريع السلف والشراء المباشر يظهر السطر المخزّن فقط، وزر التحديث متاح لكل بند.</div>
+  <% end %>
+
+  <table class="list amanat-summary-table">
+    <thead>
+      <tr><th>البند</th><th></th><% roles.each do |role| %><th><%= labels[role] %></th><% end %><th>تحديث</th></tr>
+    </thead>
+    <tbody>
+      <tr class="amanat-summary-position">
+        <td colspan="2"><strong>الموقف المالي #<%= @position.id %> (المكتوب)</strong></td>
+        <% roles.each do |role| %><td dir="ltr"><%= fmt.call(@summary.position_values[role]) %></td><% end %>
+        <td></td>
+      </tr>
+      <tr class="amanat-summary-total">
+        <td colspan="2"><strong>مجموع البنود (<%= @summary.rows.size %>)</strong></td>
+        <% roles.each do |role| %>
+          <td dir="ltr" class="<%= @summary.differences.include?(role) ? 'amanat-diff-bad' : 'amanat-diff-ok' %>"><%= fmt.call(@summary.totals[role]) %></td>
+        <% end %>
+        <td><%= @summary.differences.empty? ? '✓ مطابق' : 'يختلف عن الموقف' %></td>
+      </tr>
+      <% @summary.rows.each do |row| %>
+        <% item = row[:issue] %>
+        <% needs_update = row[:actual] ? row[:differing].any? : true %>
+        <tr class="amanat-summary-stored">
+          <td rowspan="<%= row[:actual] ? 2 : 1 %>">
+            <%= link_to "##{item.id} #{item.subject}", issue_path(item) %>
+            <small><%= h(item.status&.name) %></small>
+            <% if row[:companies].any? %>
+              <details class="amanat-descendants"><summary><%= row[:companies].size %> شركة · <%= row[:companies].sum { |c| c[:payments].size } %> دفعة</summary>
+                <% row[:companies].each do |company| %>
+                  <div><%= link_to "شركة ##{company[:issue].id}", issue_path(company[:issue]) %>
+                    <span dir="ltr">إحالة <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(company[:referral])) %></span>
+                    <% if company[:payments].any? %>
+                      <ul><% company[:payments].each do |payment| %>
+                        <li><%= link_to "دفعة ##{payment[:issue].id}", issue_path(payment[:issue]) %> <small><%= h(payment[:issue].status&.name) %></small>
+                          <span dir="ltr">مسدد <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(payment[:paid])) %> · مرفوع <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(payment[:submitted])) %></span></li>
+                      <% end %></ul>
+                    <% end %>
+                  </div>
+                <% end %>
+              </details>
+            <% end %>
+          </td>
+          <td>مخزّن</td>
+          <% roles.each do |role| %><td dir="ltr"><%= fmt.call(row[:stored][role]) %></td><% end %>
+          <td rowspan="<%= row[:actual] ? 2 : 1 %>">
+            <% if needs_update %>
+              <% if @can_update %>
+                <%= button_to 'تحديث', refresh_project_amanat_position_summary_item_path(@project, @position, item), method: :post,
+                      form: { data: { turbo: false } }, class: 'button-small' %>
+              <% else %>يحتاج تحديثاً<% end %>
+            <% else %>✓ مطابق<% end %>
+          </td>
+        </tr>
+        <% if row[:actual] %>
+          <tr class="amanat-summary-actual">
+            <td>فعلي</td>
+            <% roles.each do |role| %>
+              <td dir="ltr" class="<%= row[:differing].include?(role) ? 'amanat-diff-bad' : '' %>"><%= fmt.call(row[:actual][role]) %></td>
+            <% end %>
+          </tr>
+        <% end %>
+      <% end %>
+    </tbody>
+  </table>
+</div>
