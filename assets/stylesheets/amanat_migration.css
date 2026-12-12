@@ -614,3 +614,9 @@
 .amanat-summary-actual td { background:#fbfaf3; }
 .amanat-diff-bad { color:#b3261e; font-weight:700; }
 .amanat-diff-ok { color:#1b6b4a; }
+
+/* Second row of the project bar: the tabs of the current group. */
+.amanat-dashboard-v2 .amanat-subbar { display:flex; gap:6px; flex-wrap:wrap; margin:-8px 0 16px; padding:6px; border:1px solid #d5deea; border-radius:9px; background:#f2f6fb; }
+.amanat-dashboard-v2 .amanat-subbar a { padding:8px 14px; border-radius:7px; color:#1d2d44; font-size:12px; font-weight:700; text-decoration:none; }
+.amanat-dashboard-v2 .amanat-subbar a:hover,.amanat-dashboard-v2 .amanat-subbar a:focus { background:#dfe9f5; }
+.amanat-dashboard-v2 .amanat-subbar a.is-active { background:#315f9d; color:#fff; }

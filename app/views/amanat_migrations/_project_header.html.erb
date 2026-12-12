@@ -1,23 +1,40 @@
+<%# شريط المشروع: أربع مجموعات في صف واحد، وتحتها تبويبات المجموعة الحالية.
+    مقارنة السنوات مخفية: لا تناسب مشروعاً مخصصاً لسنة واحدة، وستُنفَّذ لاحقاً بشكل آخر (المسار project_amanat_comparison_path ما زال موجوداً). %>
+<% can_view = User.current.allowed_to?(:view_amanat_migration_dashboard, @project) %>
+<% can_migrate = User.current.allowed_to?(:perform_amanat_migration, @project) %>
+<%# كل تبويب: [الأقسام التي تُفعّله, العنوان, الرابط] %>
+<% groups = [
+     { label: 'لمحة عامة',
+       tabs: can_view ? [[[:overview], 'لمحة عامة', project_amanat_migration_path(@project)]] : [] },
+     { label: 'المالية',
+       tabs: can_view ? [[[:financial], 'الموقف المالي', project_amanat_financial_path(@project)],
+                         [[:financial_alerts], 'تنبيهات الموقف المالي', project_amanat_financial_alerts_path(@project)],
+                         [[:annual_reserves], 'المخصص السنوي الإجمالي', project_amanat_annual_reserves_path(@project)],
+                         [[:health], 'فحص الصحة المالية', project_amanat_health_path(@project)]] : [] },
+     { label: 'التقارير',
+       tabs: can_view ? [[[:statistics], 'الإحصاءات', project_amanat_statistics_path(@project)],
+                         [[:forecast], 'التنبؤ بالصرف', project_amanat_forecast_path(@project)],
+                         [[:planning], 'تخطيط المخصصات', project_amanat_planning_path(@project)],
+                         [[:closing], 'تقرير الإقفال السنوي', project_amanat_closing_path(@project)],
+                         [[:timeline], 'السجل الزمني', project_amanat_timeline_path(@project)]] : [] },
+     { label: 'الترحيل',
+       tabs: (can_view ? [[[:budget_links], 'ربط بنود الموازنة مع الأمانات المرحلة', project_amanat_budget_links_path(@project)]] : []) +
+             (can_migrate ? [[%i[items position], 'ترحيل البنود', project_amanat_items_path(@project)],
+                             [[:history], 'سجل الترحيلات', project_amanat_history_path(@project)]] : []) }
+   ].reject { |group| group[:tabs].empty? } %>
+<% active_group = groups.find { |group| group[:tabs].any? { |tab| tab[0].include?(@amanat_section) } } || groups.first %>
 <div class="amanat-dashboard amanat-dashboard-v2" dir="rtl">
 <nav class="amanat-dashboard-sections amanat-topbar" aria-label="أقسام موقف مالي الإدارة">
-  <% if User.current.allowed_to?(:view_amanat_migration_dashboard, @project) %>
-    <%= link_to 'لمحة عامة', project_amanat_migration_path(@project), class: (@amanat_section == :overview ? 'is-active' : nil) %>
-    <%= link_to 'الموقف المالي', project_amanat_financial_path(@project), class: (@amanat_section == :financial ? 'is-active' : nil) %>
-    <%= link_to 'تنبيهات الموقف المالي', project_amanat_financial_alerts_path(@project), class: (@amanat_section == :financial_alerts ? 'is-active' : nil) %>
-    <%= link_to 'الإحصاءات', project_amanat_statistics_path(@project), class: (@amanat_section == :statistics ? 'is-active' : nil) %>
-    <%= link_to 'ربط بنود الموازنة مع الأمانات المرحلة', project_amanat_budget_links_path(@project), class: (@amanat_section == :budget_links ? 'is-active' : nil) %>
-    <%= link_to 'المخصص السنوي الإجمالي', project_amanat_annual_reserves_path(@project), class: (@amanat_section == :annual_reserves ? 'is-active' : nil) %>
-    <%= link_to 'فحص الصحة المالية', project_amanat_health_path(@project), class: (@amanat_section == :health ? 'is-active' : nil) %>
-    <%= link_to 'التنبؤ بالصرف', project_amanat_forecast_path(@project), class: (@amanat_section == :forecast ? 'is-active' : nil) %>
-    <%# مقارنة السنوات مخفية: لا تناسب مشروعاً مخصصاً لسنة واحدة، وستُنفَّذ لاحقاً بشكل آخر (المسار project_amanat_comparison_path ما زال موجوداً). %>
-    <%= link_to 'تخطيط المخصصات', project_amanat_planning_path(@project), class: (@amanat_section == :planning ? 'is-active' : nil) %>
-    <%= link_to 'تقرير الإقفال السنوي', project_amanat_closing_path(@project), class: (@amanat_section == :closing ? 'is-active' : nil) %>
-    <%= link_to 'السجل الزمني', project_amanat_timeline_path(@project), class: (@amanat_section == :timeline ? 'is-active' : nil) %>
-  <% end %>
-  <% if User.current.allowed_to?(:perform_amanat_migration, @project) %>
-    <%= link_to 'ترحيل البنود', project_amanat_items_path(@project), class: (%i[items position].include?(@amanat_section) ? 'is-active' : nil) %>
-    <%= link_to 'سجل الترحيلات', project_amanat_history_path(@project), class: (@amanat_section == :history ? 'is-active' : nil) %>
+  <% groups.each do |group| %>
+    <%= link_to group[:label], group[:tabs].first[2], class: (group.equal?(active_group) ? 'is-active' : nil) %>
   <% end %>
 </nav>
+<% if active_group && active_group[:tabs].size > 1 %>
+  <nav class="amanat-subbar" aria-label="تبويبات <%= active_group[:label] %>">
+    <% active_group[:tabs].each do |sections, label, path| %>
+      <%= link_to label, path, class: (sections.include?(@amanat_section) ? 'is-active' : nil) %>
+    <% end %>
+  </nav>
+<% end %>
 <% if @dashboard_error.present? %><div class="amanat-dashboard-alert is-warning"><%= h(@dashboard_error) %></div><% end %>
 </div>
