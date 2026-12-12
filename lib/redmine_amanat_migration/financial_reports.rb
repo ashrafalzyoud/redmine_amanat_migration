@@ -15,7 +15,7 @@ module RedmineAmanatMigration
       paid_exceeds_referral: 'المسدد أكبر من المحال',
       observed_without_budget: 'مرصود بلا مخصص سنوي',
       stored_remaining_mismatch: 'المتبقي المخزن لا يساوي المخصص - المرصود',
-      stored_savings_mismatch: 'الوفر المخزن لا يساوي المرصود - المحال'
+      stored_savings_mismatch: 'الوفر المخزن لا يساوي (مرصود البنود المحالة - مجموع المحال)'
     }.freeze
 
     UNLINKED_CODES = {
@@ -41,8 +41,37 @@ module RedmineAmanatMigration
       {
         budget: dec(overview[:annual_budget]), stored_remaining: dec(overview[:remaining_budget]),
         observed: dec(totals[:observed]), referral: dec(totals[:referral]), paid: dec(totals[:paid]),
-        unpaid: dec(totals[:unpaid]), submitted: dec(totals[:submitted]), stored_savings: dec(totals[:savings])
+        unpaid: dec(totals[:unpaid]), submitted: dec(totals[:submitted]), stored_savings: dec(totals[:savings]),
+        referred_observed: row[:referred_observed].nil? ? nil : dec(row[:referred_observed])
       }
+    end
+
+    # Savings = observed of the items that have a referral - the total referral.
+    # Items with no referral have no savings yet, so their observed value is not
+    # part of it. Rows without :referred_observed fall back to the whole observed.
+    def self.savings_of(figures)
+      ((figures[:referred_observed] || figures[:observed]) - figures[:referral])
+    end
+
+    # Sum of the observed field of the position's items that carry a referral
+    # value. Database-bound: loads the item values of one position.
+    def self.referred_observed(position)
+      config = RedmineMyRules::Configuration
+      trust = config.tender_tracker_ids(:trust).include?(position.custom_field_value(448).to_i)
+      ids = RedmineMyRules::Services::TenderFinancialRefresh.position_item_scope(position, trust).distinct.pluck('issues.id')
+      return BigDecimal('0') if ids.empty?
+
+      observed_id = config.tender_field_id(:observed)
+      referral_id = config.tender_field_id(:referral)
+      values = ::CustomValue.where(customized_type: 'Issue', customized_id: ids, custom_field_id: [observed_id, referral_id])
+                            .pluck(:customized_id, :custom_field_id, :value)
+                            .each_with_object(Hash.new { |h, k| h[k] = {} }) { |(id, field, value), h| h[id][field] = dec(value) }
+      values.sum(BigDecimal('0')) { |_id, v| v.fetch(referral_id, BigDecimal('0')).positive? ? v.fetch(observed_id, BigDecimal('0')) : BigDecimal('0') }
+    end
+
+    # Rows with :referred_observed added (a read; nothing is written).
+    def self.with_referred_observed(rows)
+      rows.map { |row| row[:issue] ? row.merge(referred_observed: referred_observed(row[:issue])) : row }
     end
 
     # Alert thresholds come from the plugin settings. Blank = the default of 0
@@ -62,7 +91,7 @@ module RedmineAmanatMigration
       rows.each do |row|
         f = figures(row)
         remaining = (f[:budget] - f[:observed]).round(3)
-        savings = (f[:observed] - f[:referral]).round(3)
+        savings = savings_of(f).round(3)
         percent = f[:budget].positive? ? (remaining / f[:budget] * 100).round(2) : nil
         enriched = row.merge(alert_remaining: remaining, alert_savings: savings, alert_remaining_percent: percent)
         result[:remaining] << enriched if remaining < thresholds[:remaining_below]
@@ -79,7 +108,7 @@ module RedmineAmanatMigration
         f = figures(row)
         codes = []
         remaining = f[:budget] - f[:observed]
-        savings = f[:observed] - f[:referral]
+        savings = savings_of(f)
         codes << :negative_remaining if remaining.negative?
         codes << :negative_savings if savings.negative?
         codes << :paid_exceeds_referral if f[:paid] > f[:referral]
@@ -180,7 +209,7 @@ module RedmineAmanatMigration
         flags = []
         flags << :unpaid_open if f[:unpaid].positive?
         flags << :negative_remaining if (f[:budget] - f[:observed]).negative?
-        flags << :negative_savings if (f[:observed] - f[:referral]).negative?
+        flags << :negative_savings if savings_of(f).negative?
         { row: row, budget: f[:budget], observed: f[:observed], referral: f[:referral], paid: f[:paid],
           unpaid: f[:unpaid], submitted: f[:submitted], unspent: (f[:budget] - f[:referral]).round(3),
           outstanding: (f[:referral] - f[:paid]).round(3), flags: flags, ready: flags.empty? }

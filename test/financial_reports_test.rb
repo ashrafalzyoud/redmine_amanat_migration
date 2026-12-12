@@ -28,6 +28,23 @@ class FinancialReportsTest < Minitest::Test
     assert_includes found[4], :stored_savings_mismatch
   end
 
+  # Savings = observed of the referred items - total referral: 60 - 50 = 10.
+  # The position's whole observed (100, with 40 unreferred) must not be used.
+  def test_savings_use_only_the_observed_of_referred_items
+    stored = row(1, budget: 200, observed: 100, referral: 50, savings: 10)
+    refute_includes R.health([stored.merge(referred_observed: 60)]).flat_map { |f| f[:codes] }, :stored_savings_mismatch
+    assert_includes R.health([stored]).flat_map { |f| f[:codes] }, :stored_savings_mismatch,
+                    'without the referred observed the old whole-observed formula is used'
+    assert_equal BigDecimal('10'), R.savings_of(R.figures(stored.merge(referred_observed: 60)))
+  end
+
+  def test_alerts_and_closing_use_the_same_savings
+    stored = row(1, budget: 200, observed: 100, referral: 50, savings: 10).merge(referred_observed: 40)
+    found = R.alerts([stored], R.alert_thresholds({}))
+    assert_equal 1, found[:savings].size, '40 - 50 is negative savings'
+    assert_equal BigDecimal('-10'), found[:savings].first[:alert_savings]
+  end
+
   def test_health_uses_exact_decimals
     ok = row(1, budget: 0.3, observed: 0.1 + 0.2)
     assert_empty R.health([ok]), '0.1 + 0.2 must not look like an overrun'

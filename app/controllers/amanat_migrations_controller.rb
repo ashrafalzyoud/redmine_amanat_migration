@@ -142,6 +142,7 @@ class AmanatMigrationsController < ApplicationController
   def project_financial_alerts
     @amanat_section = :financial_alerts
     load_dashboard_positions
+    @positions = RedmineAmanatMigration::FinancialReports.with_referred_observed(@positions) if @positions.respond_to?(:map)
   end
 
   def project_statistics
