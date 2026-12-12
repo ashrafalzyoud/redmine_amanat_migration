@@ -5,7 +5,7 @@ module RedmineMyRules
     # Recalculates the matching financial position and annual reserve after a
     # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.14.0.beta13-20261212'
+      BUILD_VERSION = '0.14.0.beta14-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze

@@ -25,6 +25,8 @@ class DuplicateRuleCheckTest < Minitest::Test
     Object.send(:remove_const, 'CustomWorkflow') if @had
     C.instance_variable_set(:@warned, nil)
     FakeCustomWorkflow.explode = false
+    reset_settings!
+    C.reset_cache!
   end
 
   def teardown
