@@ -30,9 +30,9 @@ if !new_record? && !actor&.admin? && !RedmineMyRules::WorkflowRunner.automatic_i
   end
 end
 
-# In the manual statuses the assignee is the value of the integer field 602.
+# In the manual statuses the assignee is the value of the project integer field 602 (Group ID).
 if manual_statuses.include?(status_id)
-  assignee_from_field = custom_field_value(602).to_s.strip
+  assignee_from_field = project&.custom_field_value(602).to_s.strip
   if assignee_from_field.match?(/\A\d+\z/) && assignee_from_field.to_i.positive?
     self.assigned_to_id = assignee_from_field.to_i
   elsif !allowed_assignees.include?(assigned_to_id)

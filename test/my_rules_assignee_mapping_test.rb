@@ -29,6 +29,10 @@ class AssigneeMappingTest < Minitest::Test
     end
   end
 
+  ProjectStub = Struct.new(:fields) do
+    def custom_field_value(field_id) = fields[field_id]
+  end
+
   class FakeIssue
     attr_accessor :assigned_to_id
     attr_reader :id, :status_id, :tracker_id, :project, :errors
@@ -39,7 +43,7 @@ class AssigneeMappingTest < Minitest::Test
       @tracker_id = tracker
       @fields = fields
       @assigned_to_id = assigned_to
-      @project = Object.new
+      @project = ProjectStub.new(fields)
       @errors = FakeErrors.new
       @new_record = new_record
       @saved_assignee = saved_assignee
