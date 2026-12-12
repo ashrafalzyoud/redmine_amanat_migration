@@ -5,12 +5,37 @@ module RedmineMyRules
     # Recalculates the matching financial position and annual reserve after a
     # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.14.0.beta14-20261212'
+      BUILD_VERSION = '0.14.0.beta15-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze
 
+      # One refresh chain is all-or-nothing: if any step ends in :error, the
+      # writes of the earlier steps (item, company, tender, position, reserve)
+      # are rolled back to a savepoint, so no half-updated tree is committed.
+      # The saved issue itself stays saved; the message tells the user to save again.
       def self.call(issue)
+        return run_chain(issue) unless defined?(::ActiveRecord::Rollback) && Issue.respond_to?(:transaction)
+
+        status = nil
+        Issue.transaction(requires_new: true) do
+          status = run_chain(issue)
+          raise ::ActiveRecord::Rollback if status == :error
+        end
+        mark_rolled_back(issue) if status == :error
+        status
+      end
+
+      def self.mark_rolled_back(issue)
+        result = issue.instance_variable_get(RESULT_IVAR)
+        return unless result.is_a?(Hash)
+
+        note = ' تم التراجع عن كل تحديثات هذه السلسلة الجزئية حتى لا تبقى أرقام نصف محدّثة؛ أعد حفظ البند.'
+        issue.instance_variable_set(RESULT_IVAR, result.merge(message: "#{result[:message]}#{note}", rolled_back: true))
+      end
+      private_class_method :mark_rolled_back
+
+      def self.run_chain(issue)
         completed_steps = []
         tender_warning = nil
         return :no_project unless issue.project
@@ -776,7 +801,7 @@ module RedmineMyRules
         stored_values = CustomValue.where(customized_type: 'Issue', customized_id: issue.id,
                                           custom_field_id: SUMMARY_FIELDS.values).pluck(:custom_field_id, :value).to_h
         SUMMARY_FIELDS.each_with_object({}) do |(role, field_id), values|
-          values["#{role}(#{field_id})"] = stored_values[field_id].to_f.round(3)
+          values["#{role}(#{field_id})"] = FinancialMath.decimal(stored_values[field_id]).round(3)
         end
       rescue StandardError => e
         { snapshot_error: "#{e.class}: #{e.message}" }
@@ -789,7 +814,7 @@ module RedmineMyRules
                                           custom_field_id: field_ids).pluck(:custom_field_id, :value).to_h
         FIELD_ROLES.each_with_object({}) do |role, values|
           field_id = Configuration.tender_field_id(role)
-          values["#{role}(#{field_id})"] = stored_values[field_id].to_f.round(3)
+          values["#{role}(#{field_id})"] = FinancialMath.decimal(stored_values[field_id]).round(3)
         end
       rescue StandardError => e
         { snapshot_error: "#{e.class}: #{e.message}" }

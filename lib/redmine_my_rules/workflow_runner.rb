@@ -83,6 +83,10 @@ module RedmineMyRules
             execute_script(object, overrides.fetch(relative_path) { SCRIPT_SOURCES.fetch(path) }, path)
             rule_success = !object.respond_to?(:errors) || object.errors.empty?
           rescue StandardError, ScriptError => e
+            # A deadlock already rolled the transaction back: hand it to the
+            # outer retry (when enabled) instead of turning it into a form error.
+            raise if Services::DeadlockRetry.enabled? && Services::DeadlockRetry.deadlock?(e)
+
             rule_error = e
             Rails.logger.error("[redmine_my_rules] #{workflow['name']} (#{observable}.#{event}) on ##{object.id}: #{e.class}: #{e.message}\n#{e.backtrace&.join("\n")}")
             object.errors.add(:base, "تعذر تنفيذ القاعدة «#{workflow['name']}»: #{e.message}") if object.respond_to?(:errors)

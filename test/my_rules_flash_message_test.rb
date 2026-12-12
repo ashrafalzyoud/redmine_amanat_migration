@@ -57,3 +57,69 @@ class PositionSaveRefreshTest < Minitest::Test
     refute R.position_refresh_trigger?(nil)
   end
 end
+
+class AtomicRefreshChainTest < Minitest::Test
+  R = RedmineMyRules::Services::TenderFinancialRefresh
+
+  module Rollbackable; end
+  class RollbackError < StandardError; end
+
+  # Minimal Issue with a savepoint-style transaction that records a rollback.
+  class FakeIssueClass
+    class << self
+      attr_accessor :rolled_back
+
+      def transaction(requires_new: false)
+        yield
+      rescue RollbackError
+        self.rolled_back = true
+        nil
+      end
+    end
+  end
+
+  def setup
+    FakeIssueClass.rolled_back = false
+    @had_issue = Object.const_defined?(:Issue)
+    @old_issue = Object.const_get(:Issue) if @had_issue
+    Object.send(:remove_const, :Issue) if @had_issue
+    Object.const_set(:Issue, FakeIssueClass)
+    @had_ar = defined?(::ActiveRecord::Rollback)
+    Object.const_set(:ActiveRecord, Module.new) unless defined?(::ActiveRecord)
+    ::ActiveRecord.const_set(:Rollback, RollbackError) unless @had_ar
+  end
+
+  def teardown
+    Object.send(:remove_const, :Issue)
+    Object.const_set(:Issue, @old_issue) if @had_issue
+    ::ActiveRecord.send(:remove_const, :Rollback) unless @had_ar
+  end
+
+  def test_an_error_result_rolls_the_whole_chain_back_and_says_so
+    issue = Object.new
+    R.singleton_class.send(:alias_method, :orig_run_chain, :run_chain)
+    R.define_singleton_method(:run_chain) do |i|
+      i.instance_variable_set(R::RESULT_IVAR, { status: :error, message: 'توقف', details: {} })
+      :error
+    end
+    assert_equal :error, R.call(issue)
+    assert FakeIssueClass.rolled_back
+    result = issue.instance_variable_get(R::RESULT_IVAR)
+    assert result[:rolled_back]
+    assert_includes result[:message], 'أعد حفظ البند'
+  ensure
+    R.singleton_class.send(:alias_method, :run_chain, :orig_run_chain)
+    R.singleton_class.send(:remove_method, :orig_run_chain)
+  end
+
+  def test_a_successful_chain_is_not_rolled_back
+    issue = Object.new
+    R.singleton_class.send(:alias_method, :orig_run_chain, :run_chain)
+    R.define_singleton_method(:run_chain) { |_i| :success }
+    assert_equal :success, R.call(issue)
+    refute FakeIssueClass.rolled_back
+  ensure
+    R.singleton_class.send(:alias_method, :run_chain, :orig_run_chain)
+    R.singleton_class.send(:remove_method, :orig_run_chain)
+  end
+end
