@@ -3,7 +3,7 @@
     <div class="amanat-card-header"><div>
       <h3>مركز التدقيق المالي</h3>
       <p>يقارن القيم المخزّنة في موقف مالي الإدارة (184) والمخصص السنوي (212) بحساب جديد. للقراءة فقط ولا يعدّل شيئاً.
-        <%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %> | <%= link_to 'التسويات غير المكتملة', amanat_followups_path %></p>
+        <%= link_to 'مطابقة المواقف مع بنودها (كل المشاريع)', amanat_reconcile_path %> | <%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %> | <%= link_to 'التسويات غير المكتملة', amanat_followups_path %></p>
     </div></div>
     <%= form_tag amanat_position_audit_path, method: :get do %>
       <%= hidden_field_tag :run, '1' %>

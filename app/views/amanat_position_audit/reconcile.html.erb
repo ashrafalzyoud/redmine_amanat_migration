@@ -1,0 +1,57 @@
+<div class="amanat-admin" dir="rtl">
+  <section class="amanat-admin-card">
+    <div class="amanat-card-header"><div>
+      <h3>مطابقة المواقف مع بنودها (كل المشاريع)</h3>
+      <p>تعرض المواقف التي تختلف قيمها المكتوبة عن بنودها الفعلية، في العطاءات والسلف والشراء المباشر. العرض للقراءة فقط، وزر «تحديث» في كل مشروع يعيد بناء المواقف المختلفة (حتى <%= AmanatPositionSummaryController::MAX_BULK %> موقفاً في الضغطة). المواقف التي يتجاوز مرصودها الفعلي مخصصها السنوي لا تُحدَّث وتظهر «⚠ يحتاج مراجعة».
+        <%= link_to 'مركز التدقيق', amanat_position_audit_path %></p>
+    </div></div>
+    <%= form_tag amanat_reconcile_path, method: :get do %>
+      <%= hidden_field_tag :run, '1' %>
+      <div class="amanat-setting-field amanat-field-wide">
+        <%= label_tag :project_ids, "المشاريع (حتى #{AmanatPositionAuditController::MAX_RECONCILE_PROJECTS} مشاريع في كل فحص؛ الفارغ = أول #{AmanatPositionAuditController::MAX_RECONCILE_PROJECTS})" %>
+        <%= select_tag :project_ids, options_for_select(@projects.map { |p| [p.name, p.id] }, @project_ids), multiple: true, size: 8, class: 'amanat-input' %>
+      </div>
+      <p><%= submit_tag 'فحص المطابقة', class: 'button-small' %></p>
+    <% end %>
+  </section>
+
+  <% if @report %>
+    <% if @cut_projects %><div class="flash warning">اختر مشاريع أقل؛ فُحص أول <%= AmanatPositionAuditController::MAX_RECONCILE_PROJECTS %> فقط.</div><% end %>
+    <% @report.each do |entry| %>
+      <% project = entry[:project] %>
+      <% updatable = entry[:entries].select { |e| e[:status].updatable? } %>
+      <% blocked = entry[:entries].select { |e| e[:status].blocked? } %>
+      <section class="amanat-admin-card">
+        <div class="amanat-card-header"><div>
+          <h3><%= link_to project.name, project_amanat_financial_alerts_path(project) %></h3>
+          <p>فُحص <%= entry[:scanned] %> موقفاً<%= ' (وُجد أكثر، فُحص أول ' + AmanatPositionAuditController::MAX_RECONCILE_POSITIONS.to_s + ' فقط)' if entry[:cut] %>:
+            <%= updatable.size %> يحتاج تحديثاً، <%= blocked.size %> يحتاج مراجعة.<%= " تعذر الفحص: #{h(entry[:error])}" if entry[:error] %></p>
+        </div></div>
+        <% if updatable.any? %>
+          <%= button_to "تحديث #{[updatable.size, AmanatPositionSummaryController::MAX_BULK].min} موقفاً", refresh_project_amanat_position_summaries_path(project),
+                params: { position_ids: updatable.map { |e| e[:position].id }.first(AmanatPositionSummaryController::MAX_BULK), return_to: 'reconcile' },
+                method: :post, form: { data: { turbo: false } }, class: 'button' %>
+        <% end %>
+        <% if entry[:entries].any? %>
+          <table class="list">
+            <thead><tr><th>الموقف</th><th>مرصود مكتوب</th><th>مرصود فعلي</th><th>بنود مختلفة</th><th>الحالة</th></tr></thead>
+            <tbody>
+              <% entry[:entries].each do |e| %>
+                <% actual = e[:status].actual_totals || e[:result].totals %>
+                <tr>
+                  <td><%= link_to "##{e[:position].id}", project_amanat_position_summary_path(project, e[:position]) %></td>
+                  <td dir="ltr"><%= number_with_delimiter(e[:result].position_values[:observed].round(3).to_s('F')) %></td>
+                  <td dir="ltr"><%= number_with_delimiter(actual[:observed].round(3).to_s('F')) %></td>
+                  <td><%= e[:status].differing_items.size %></td>
+                  <td><%= e[:status].blocked? ? "⚠ يحتاج مراجعة: #{h(e[:status].blocked_reason)}".html_safe : 'يحتاج تحديثاً' %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        <% elsif entry[:error].nil? %>
+          <p class="amanat-diff-ok">✓ كل المواقف مطابقة لبنودها.</p>
+        <% end %>
+      </section>
+    <% end %>
+  <% end %>
+</div>

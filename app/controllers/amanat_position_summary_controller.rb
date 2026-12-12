@@ -96,7 +96,9 @@ class AmanatPositionSummaryController < ApplicationController
   private
 
   def bulk_return_path(position)
-    if params[:return_to].to_s == 'summary' && position
+    if params[:return_to].to_s == 'reconcile' && User.current.admin?
+      amanat_reconcile_path(run: 1, project_ids: [@project.id])
+    elsif params[:return_to].to_s == 'summary' && position
       project_amanat_position_summary_path(@project, position)
     else
       project_amanat_financial_alerts_path(@project)

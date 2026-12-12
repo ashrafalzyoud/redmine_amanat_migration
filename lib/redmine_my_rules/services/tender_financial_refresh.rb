@@ -5,7 +5,7 @@ module RedmineMyRules
     # Recalculates the matching financial position and annual reserve after a
     # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.14.0.beta25-20261212'
+      BUILD_VERSION = '0.14.0.beta26-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze
@@ -145,6 +145,7 @@ module RedmineMyRules
         log(:debug, "related_issue_link source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} position_id=#{position.id} state=#{link_state}")
         completed_steps << "علاقة «مرتبط بـ» بين بند ##{settlement_item.id} وموقف ##{position.id} #{link_state == :created ? 'أُنشئت' : 'موجودة'} وتم التحقق منها" if link_state != :failed
 
+        BudgetBalance.lock_chain(position, matching_reserve(position, trust_item)) if Configuration.setting('budget_position_lock').to_s == '1'
         position_before = financial_snapshot(position)
         delta_reserve = matching_reserve(position, trust_item) if issue.instance_variable_get(Services::FinancialDelta::IVAR)
         delta_applied = delta_reserve && FinancialDelta.apply(issue, position, delta_reserve)
@@ -265,6 +266,7 @@ module RedmineMyRules
         end
 
         previous_reserve = position.parent if position.parent&.tracker_id == reserve.tracker_id && position.parent_id != reserve.id
+        BudgetBalance.lock_chain(position, reserve)
         FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true)
         position.update_column(:updated_on, Time.current)
         position_summary = financial_snapshot(position)

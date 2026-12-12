@@ -13,6 +13,7 @@ class AmanatCommandCenterController < ApplicationController
     @negative = CustomValue.where(customized_type: 'Issue', customized_id: scope.select(:id), custom_field_id: 468)
                            .where("CAST(NULLIF(value, '') AS DECIMAL(20,3)) < 0").distinct.count(:customized_id)
     @totals = RedmineMyRules::Services::CustomValueSum.call_many(scope: scope, field_ids: [454, 456, 458, 459, 460, 468, 488])
+    build_charts(scope)
     runner = RedmineMyRules::WorkflowRunner
     @rules = runner::MANIFEST.flat_map do |workflow|
       workflow.fetch('events', {}).map do |event, path|
@@ -38,4 +39,33 @@ class AmanatCommandCenterController < ApplicationController
       @after = BigDecimal(remaining) - @amount if remaining.match?(/\A-?\d+(\.\d+)?\z/)
     end
   end
+
+  TOP_POSITIONS = 10
+  PERCENT_LABELS = { 456 => 'المرصود', 458 => 'المحال', 459 => 'المسدد', 488 => 'المرفوع للتسديد' }.freeze
+
+  # Chart data, all exact BigDecimal: each total as a share of the stored
+  # allocation, and the positions that used most of their allocation.
+  def build_charts(scope)
+    allocation = @totals.fetch(454, BigDecimal('0'))
+    @chart_bars = PERCENT_LABELS.map do |field_id, label|
+      value = @totals.fetch(field_id, BigDecimal('0'))
+      { label: label, value: value, percent: allocation.positive? ? (value / allocation * 100).round(1) : nil }
+    end
+    rows = CustomValue.where(customized_type: 'Issue', customized_id: scope.select(:id), custom_field_id: [454, 456])
+                      .pluck(:customized_id, :custom_field_id, :value)
+    by_issue = rows.each_with_object(Hash.new { |h, k| h[k] = {} }) { |(id, field, value), h| h[id][field] = chart_decimal(value) }
+    ranked = by_issue.filter_map do |id, values|
+      budget = values[454]
+      next unless budget&.positive?
+
+      { id: id, percent: (values.fetch(456, BigDecimal('0')) / budget * 100).round(1), budget: budget, observed: values.fetch(456, BigDecimal('0')) }
+    end
+    @chart_top = ranked.sort_by { |row| -row[:percent] }.first(TOP_POSITIONS)
+  end
+
+  def chart_decimal(value)
+    text = value.to_s.strip
+    text.match?(/\A-?\d+(\.\d+)?\z/) ? BigDecimal(text) : nil
+  end
+  private :build_charts, :chart_decimal
 end

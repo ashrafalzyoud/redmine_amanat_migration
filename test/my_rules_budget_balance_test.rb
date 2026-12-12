@@ -173,6 +173,25 @@ class BudgetBalanceTest < Minitest::Test
     issue_class.singleton_class.send(:define_method, :find, original)
   end
 
+  def test_chain_lock_takes_reserve_then_position_and_only_when_enabled
+    locked = []
+    issue_class = ::Issue
+    original = issue_class.method(:find)
+    issue_class.singleton_class.send(:define_method, :find) { |id| locked << id; id }
+    reserve = Struct.new(:id).new(9)
+    refute B.lock_chain(position(budget: '10'), reserve), 'off by default'
+    assert_empty locked
+    Setting.plugin_redmine_amanat_migration = { 'budget_position_lock' => '1' }
+    assert B.lock_chain(position(budget: '10'), reserve)
+    assert_equal [9, 7], locked, 'reserve first, then position'
+    locked.clear
+    assert B.lock_chain(position(budget: '10'), nil)
+    assert_equal [7], locked
+    refute B.lock_chain(nil, reserve)
+  ensure
+    issue_class.singleton_class.send(:define_method, :find, original)
+  end
+
   def test_locked_row_replaces_the_copy_loaded_before_the_lock
     # The allocation may be edited while this request waits for the row lock:
     # the check must use the locked row's budget, not the stale in-memory copy.

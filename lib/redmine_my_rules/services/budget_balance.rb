@@ -52,6 +52,21 @@ module RedmineMyRules
         locked || true
       end
 
+      # Same option, for the full rebuild of a position and its reserve: the
+      # annual reserve row is locked first and the position second (the order
+      # the delta path uses), so two saves into one reserve rebuild one after
+      # the other instead of overwriting each other's totals. A no-op unless the
+      # option is on and a transaction is open. Returns true when it locked.
+      def self.lock_chain(position, reserve)
+        return false unless position
+        return false unless Configuration.setting('budget_position_lock').to_s == '1'
+        return false unless Issue.connection.transaction_open?
+
+        Issue.lock.find(reserve.id) if reserve
+        Issue.lock.find(position.id)
+        true
+      end
+
       def self.reserve_amount(position)
         return BigDecimal('0') unless position
 

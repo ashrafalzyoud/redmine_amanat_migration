@@ -101,3 +101,30 @@ class PositionAuditRunTest < Minitest::Test
     assert_equal 2, report[:checked]
   end
 end
+
+# The cross-project reconcile page: admin only, scan caps, and its update
+# button goes through the guarded per-project bulk refresh.
+class ReconcilePageWiringTest < Minitest::Test
+  ROOT = File.expand_path('..', __dir__)
+
+  def read(path) = File.read(File.join(ROOT, path), encoding: 'UTF-8')
+
+  def test_route_and_admin_guard
+    assert_match(%r{admin/amanat_migration/reconcile.*amanat_position_audit#reconcile.*amanat_reconcile}, read('config/routes.rb'))
+    assert_match(/before_action :require_admin/, read('app/controllers/amanat_position_audit_controller.rb'))
+  end
+
+  def test_scan_is_capped
+    source = read('app/controllers/amanat_position_audit_controller.rb')
+    assert_match(/MAX_RECONCILE_PROJECTS = \d+/, source)
+    assert_match(/MAX_RECONCILE_POSITIONS = \d+/, source)
+  end
+
+  def test_update_goes_through_the_guarded_bulk_refresh_and_returns_to_the_page
+    view = read('app/views/amanat_position_audit/reconcile.html.erb')
+    assert_match(/refresh_project_amanat_position_summaries_path/, view)
+    assert_match(/return_to: 'reconcile'/, view)
+    assert_match(/updatable\?/, view)
+    assert_match(/amanat_reconcile_path/, read('app/controllers/amanat_position_summary_controller.rb'))
+  end
+end
