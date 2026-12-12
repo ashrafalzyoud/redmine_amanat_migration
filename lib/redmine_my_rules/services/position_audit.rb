@@ -42,10 +42,18 @@ module RedmineMyRules
                    .pluck(:custom_field_id, :value).to_h
       end
 
+      def self.exposed_field?(issue, field_id)
+        issue.available_custom_fields.any? { |field| field.id == field_id }
+      end
+
       # kind: :position or :reserve. Returns the differences for one issue.
       def self.audit_issue(issue, kind)
         fields = kind == :reserve ? RESERVE_FIELDS : POSITION_FIELDS
         name = kind == :reserve ? RESERVE_NAME : POSITION_NAME
+        # A field the issue's tracker does not expose cannot be assigned by the
+        # calculator (custom_field_values= ignores it), so it would read back as
+        # blank and be reported as a false mismatch. Compare only what it exposes.
+        fields = fields.select { |field_id| exposed_field?(issue, field_id) }
         stored = stored_values(issue.id, fields)
         FinancialPositionCalculator.call(issue, name)
         expected = fields.to_h { |field_id| [field_id, issue.custom_field_value(field_id)] }

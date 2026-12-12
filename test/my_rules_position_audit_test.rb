@@ -36,6 +36,13 @@ class PositionAuditTest < Minitest::Test
     assert_empty A.diff({ 456 => 'abc' }, { 456 => '0' }, [456])
   end
 
+  def test_fields_the_issue_does_not_expose_are_not_compared
+    exposed = Struct.new(:id)
+    issue = Struct.new(:available_custom_fields).new([exposed.new(466)])
+    assert RedmineMyRules::Services::PositionAudit.exposed_field?(issue, 466)
+    refute RedmineMyRules::Services::PositionAudit.exposed_field?(issue, 696)
+  end
+
   def test_the_audited_field_lists_match_what_the_calculator_writes
     source = File.read(File.expand_path('../lib/redmine_my_rules/services/financial_position_calculator.rb', __dir__))
     position_body = source[/def calculate_financial_position.*?\n        end\n/m]
