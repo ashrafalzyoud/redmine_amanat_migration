@@ -8,6 +8,7 @@ require_relative 'redmine_my_rules/services/issue_tree'
 require_relative 'redmine_my_rules/services/financial_math'
 require_relative 'redmine_my_rules/services/advance_receipt_check'
 require_relative 'redmine_my_rules/services/deadlock_retry'
+require_relative 'redmine_my_rules/services/isolation_guard'
 require_relative 'redmine_my_rules/services/rollup_change'
 require_relative 'redmine_my_rules/services/financial_position_calculator'
 require_relative 'redmine_my_rules/services/project_assignee_router'
@@ -21,6 +22,7 @@ require_relative 'redmine_my_rules/services/performance_monitor'
 require_relative 'redmine_my_rules/services/rule_analysis'
 require_relative 'redmine_my_rules/services/rule_settings_transfer'
 require_relative 'redmine_my_rules/workflow_runner'
+require_relative 'redmine_my_rules/services/duplicate_rule_check'
 require_relative 'redmine_my_rules/services/rule_simulator'
 require_relative 'redmine_my_rules/patches/issue_patch'
 require_relative 'redmine_my_rules/patches/workflow_patch'
@@ -105,6 +107,7 @@ end
 # in install_patches! make this safe when to_prepare already ran.
 Rails.application.config.after_initialize do
   RedmineMyRules.install_patches_safely!('after_initialize')
+  RedmineMyRules::Services::DuplicateRuleCheck.warn_once
   RedmineMyRules::ProjectRuleSettings.migrate_legacy_data_safely!
   RedmineMyRules::Configuration.migrate_legacy_settings_safely!
 end

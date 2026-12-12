@@ -3,9 +3,9 @@ if [241,239,1,2,3,4,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,23,24,25,26,27
   referral_field = RedmineMyRules::Configuration.tender_field_id(:referral)
   paid_field = RedmineMyRules::Configuration.tender_field_id(:paid)
   if @issue.custom_field_value(unpaid_field).present? && @issue.custom_field_value(paid_field).present? && @issue.custom_field_value(referral_field).present? &&  @issue.status_id != 52
-        notpaid = @issue.custom_field_value(unpaid_field).to_f
-        deal = @issue.custom_field_value(referral_field).to_f
-        paid = @issue.custom_field_value(paid_field).to_f   
+        notpaid = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(unpaid_field))
+        deal = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(referral_field))
+        paid = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(paid_field))   
 
      if self.root.redmine_my_rules_no_open_descendants? && notpaid == 0 && paid == deal
              @issue.status_id=8

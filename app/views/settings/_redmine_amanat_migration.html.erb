@@ -1,3 +1,7 @@
+<% duplicate_rules = (RedmineMyRules::Services::DuplicateRuleCheck.call rescue { status: :unknown }) %>
+<% if duplicate_rules[:status] == :overlap %>
+<div class="flash error" dir="rtl"><strong>تحذير: قواعد مكررة.</strong> هذه القواعد مفعّلة في My Rules وفي Custom Workflows معاً وستُنفَّذ مرتين عند كل حفظ (خصم أو تجميع مضاعف): <%= duplicate_rules[:overlaps].first(15).join('، ') %><%= ' …' if duplicate_rules[:overlaps].size > 15 %>. عطّل نسخ Custom Workflows بعد التأكد من عمل My Rules.</div>
+<% end %>
 <% configs = RedmineAmanatMigration::Configuration.options %>
 <% trackers = Tracker.order(:name).map { |t| ["#{t.name} (##{t.id})", t.id.to_s] } %>
 <% statuses = IssueStatus.order(:position).map { |s| ["#{s.name} (##{s.id})", s.id.to_s] } %>
@@ -308,6 +312,7 @@
 
 <p><%= hidden_field_tag 'settings[cached_budget_validation]', '0' %><%= check_box_tag 'settings[cached_budget_validation]', '1', configs['cached_budget_validation'].to_s == '1' %> تجريبي: التحقق من المخصص باستخدام الرصيد المخزن (184) بعد المطابقة الشاملة؛ لا تفعل على الإنتاج قبل اختبار التزامن</p>
 <p><%= hidden_field_tag 'settings[budget_position_lock]', '0' %><%= check_box_tag 'settings[budget_position_lock]', '1', configs['budget_position_lock'].to_s == '1' %> تجريبي: قفل صف الموقف المالي (184) أثناء فحص تجاوز المخصص لمنع طلبين متزامنين من تجاوز الرصيد؛ اختبره على نسخة تجريبية مع تفعيل إعادة محاولة Deadlock</p>
+<p><%= hidden_field_tag 'settings[budget_read_committed]', '0' %><%= check_box_tag 'settings[budget_read_committed]', '1', configs['budget_read_committed'].to_s == '1' %> تجريبي: تشغيل حفظ البنود بعزل READ COMMITTED (MySQL/MariaDB). قفل الموقف وحده لا يكفي تحت REPEATABLE READ: الطلب الثاني قد يقرأ مجموعاً قديماً بعد القفل فيمرّ تجاوز المخصص. فعّله مع قفل الموقف بعد اختبار التزامن على نسخة تجريبية (docs/CONCURRENCY_TEST_AR.md). لا يعمل إن كان binlog_format=STATEMENT.</p>
 
 <p><%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p>
 

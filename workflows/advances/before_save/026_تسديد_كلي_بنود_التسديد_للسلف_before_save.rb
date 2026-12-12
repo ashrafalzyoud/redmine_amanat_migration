@@ -3,11 +3,11 @@ if [241,239, 48, 197,196,195,194,193,189,190,191,192,1, 4, 5, 167, 6, 7, 2, 3, 8
   paid_field = RedmineMyRules::Configuration.tender_field_id(:paid)
   referral_field = RedmineMyRules::Configuration.tender_field_id(:referral)
   if @issue.custom_field_value(unpaid_field).present? && @issue.custom_field_value(paid_field).present? && @issue.custom_field_value(referral_field).present? && @issue.custom_field_value(569).present? && @issue.custom_field_value(582).present?
-        abd50 = @issue.custom_field_value(unpaid_field).to_f.round(3)
-        abd51 = @issue.custom_field_value(referral_field).to_f.round(3)
-        abd52 = @issue.custom_field_value(paid_field).to_f.round(3)  
-        abd53 = @issue.custom_field_value(569).to_f.round(3) 
-        abd54 = @issue.custom_field_value(582).to_f.round(3)
+        abd50 = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(unpaid_field))
+        abd51 = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(referral_field))
+        abd52 = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(paid_field))  
+        abd53 = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(569)) 
+        abd54 = RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(582))
         aaa= (abd53-abd54).round(3)
 
      if self.root.redmine_my_rules_no_open_descendants? && abd50 == 0 && abd52==(aaa)        

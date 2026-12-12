@@ -4,7 +4,12 @@ module RedmineMyRules
   module Patches
     module IssuesControllerPatch
       def self.included(base)
-        base.around_action :redmine_my_rules_retry_on_deadlock, only: %i[create update bulk_update]
+        # Outermost: retry. Inside it: READ COMMITTED, so every attempt re-applies it.
+        # bulk_update is deliberately NOT retried: Redmine saves each issue in its own
+        # transaction, so a deadlock on a later issue would re-run the whole action
+        # over issues that already committed and duplicate their notes/journals.
+        base.around_action :redmine_my_rules_retry_on_deadlock, only: %i[create update]
+        base.around_action :redmine_my_rules_read_committed, only: %i[create update bulk_update]
         base.after_action :redmine_my_rules_show_tender_financial_result, only: %i[create update]
         base.before_action :redmine_my_rules_show_tender_link_diagnostic, only: :show
         Rails.logger.info("[redmine_my_rules][callbacks] attached controller=IssuesController version=#{RedmineMyRules::BUILD_VERSION}")
@@ -14,7 +19,28 @@ module RedmineMyRules
 
       # Retries the whole action after a deadlock rollback (opt-in setting).
       def redmine_my_rules_retry_on_deadlock(&block)
-        Services::DeadlockRetry.call(context: "#{controller_name}##{action_name}", &block)
+        Services::DeadlockRetry.call(context: "#{controller_name}##{action_name}",
+                                     before_retry: -> { redmine_my_rules_reset_for_retry },
+                                     &block)
+      end
+
+      # Applies READ COMMITTED for this request when budget_read_committed is on.
+      def redmine_my_rules_read_committed(&block)
+        Services::IsolationGuard.call(context: "#{controller_name}##{action_name}", &block)
+      end
+
+      # Redmine's before_actions build @issue once; a retry must start from a clean
+      # record (fresh attributes, custom values and value_was), not from the object
+      # the rolled-back attempt left half-modified. false = do not retry.
+      def redmine_my_rules_reset_for_retry
+        builder = case action_name
+                  when 'update' then :find_issue
+                  when 'create' then :build_new_issue_from_params
+                  end
+        return false unless builder && respond_to?(builder, true)
+
+        send(builder)
+        !@issue.nil? && !performed?
       end
 
       def redmine_my_rules_show_tender_financial_result

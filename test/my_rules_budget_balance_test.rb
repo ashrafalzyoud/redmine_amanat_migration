@@ -173,6 +173,24 @@ class BudgetBalanceTest < Minitest::Test
     issue_class.singleton_class.send(:define_method, :find, original)
   end
 
+  def test_locked_row_replaces_the_copy_loaded_before_the_lock
+    # The allocation may be edited while this request waits for the row lock:
+    # the check must use the locked row's budget, not the stale in-memory copy.
+    Setting.plugin_redmine_amanat_migration = { 'budget_position_lock' => '1' }
+    fresh = position(budget: '500')
+    issue_class = ::Issue
+    original = issue_class.method(:find)
+    issue_class.singleton_class.send(:define_method, :find) { |_id| fresh }
+    issue = FakeIssue.new(new_record: true, amount: '100', tracker_id: @tracker)
+    with_sum(BigDecimal('450')) do
+      result = evaluate(issue, position(budget: '1000'))
+      assert_equal BigDecimal('500'), result.budget
+      assert result.over, '550 exceeds the freshly locked 500 allocation even though the stale copy said 1000'
+    end
+  ensure
+    issue_class.singleton_class.send(:define_method, :find, original)
+  end
+
   def test_plain_never_uses_scientific_notation
     assert_equal '1500000.0', B.plain(BigDecimal('1500000'))
     assert_equal '-50.0', B.plain(BigDecimal('-50'))
