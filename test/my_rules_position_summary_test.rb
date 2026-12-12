@@ -160,3 +160,58 @@ class ItemRebuildTest < Minitest::Test
     assert result[:ok]
   end
 end
+
+class PositionSummaryStatusTest < Minitest::Test
+  S = RedmineAmanatMigration::PositionSummary
+  Result = S::Result
+
+  def d(value) = BigDecimal(value.to_s)
+
+  def zero = { observed: d(0), referral: d(0), paid: d(0), unpaid: d(0), submitted: d(0) }
+
+  def row(stored, actual)
+    { stored: stored, actual: actual, differing: actual ? S.differing_roles(stored, actual) : [] }
+  end
+
+  def result(rows, position_values, tender: true)
+    Result.new(rows: rows, totals: S.sum_rows(rows, :stored), position_values: position_values, tender_family: tender,
+               differences: [], truncated: false)
+  end
+
+  def test_everything_equal_needs_no_update
+    values = zero.merge(observed: d(10), unpaid: d(10))
+    status = S.status_for(result([row(values, values.dup)], values.dup))
+    refute status.needs_update
+    assert_empty status.differing_items
+  end
+
+  def test_a_differing_item_needs_update
+    stored = zero.merge(observed: d(10), unpaid: d(10))
+    actual = zero.merge(observed: d(10), unpaid: d(4), referral: d(10), paid: d(6))
+    status = S.status_for(result([row(stored, actual)], stored.dup))
+    assert status.needs_update
+    assert_equal 1, status.differing_items.size
+  end
+
+  def test_position_written_values_differing_from_the_items_needs_update
+    values = zero.merge(observed: d(10), unpaid: d(10))
+    status = S.status_for(result([row(values, values.dup)], values.merge(observed: d(99))))
+    assert status.position_differs
+    assert status.needs_update
+  end
+
+  def test_actual_totals_are_the_sum_of_actual_lines
+    a = zero.merge(observed: d(1), referral: d(2))
+    b = zero.merge(observed: d(10), referral: d(20))
+    status = S.status_for(result([row(a, a.dup), row(b, b.dup)], zero))
+    assert_equal d(11), status.actual_totals[:observed]
+    assert_equal d(22), status.actual_totals[:referral]
+  end
+
+  def test_non_tender_family_has_no_actual_totals_and_compares_stored_sums
+    values = zero.merge(observed: d(5))
+    status = S.status_for(result([row(values, nil)], values.dup, tender: false))
+    assert_nil status.actual_totals
+    refute status.needs_update
+  end
+end

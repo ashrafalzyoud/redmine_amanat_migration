@@ -5,7 +5,24 @@
   <% thresholds = RedmineAmanatMigration::FinancialReports.alert_thresholds(RedmineAmanatMigration::Configuration.options)
      found = RedmineAmanatMigration::FinancialReports.alerts(@positions, thresholds)
      trust_tracker_ids = RedmineMyRules::Configuration.tender_tracker_ids(:trust)
-     fmt = ->(value) { value.to_s('F').sub(/\.0\z/, '') } %>
+     fmt = ->(value) { value.to_s('F').sub(/\.0\z/, '') }
+     summaries = {}
+     summary_for = lambda do |position|
+       summaries[position.id] ||= begin
+         result = RedmineAmanatMigration::PositionSummary.new(project: @project, user: User.current, position: position).call
+         [result, RedmineAmanatMigration::PositionSummary.status_for(result)]
+       rescue StandardError => e
+         Rails.logger.error("[redmine_amanat_migration][alerts] summary_failed position_id=#{position.id} #{e.class}: #{e.message}")
+         false
+       end
+     end
+     can_update = User.current.allowed_to?(:edit_issues, @project)
+     listed_positions = ((found[:remaining] || []) + (found[:savings] || []) + (found[:low_percent] || [])).map { |row| row[:issue] }.uniq(&:id)
+     update_ids = listed_positions.select { |position| (entry = summary_for.call(position)) && entry[1].needs_update }.map(&:id) %>
+  <% if can_update && update_ids.any? %>
+    <%= button_to "تحديث الكل (#{update_ids.size} موقف)", refresh_project_amanat_position_summaries_path(@project),
+          params: { position_ids: update_ids, return_to: 'alerts' }, method: :post, form: { data: { turbo: false } }, class: 'button' %>
+  <% end %>
 
   <% ([
        { title: 'مواقف المتبقي دون الحد', description: "المتبقي = المخصص السنوي (454) ناقص المرصود (456)، والحد المضبوط #{fmt.call(thresholds[:remaining_below])} (الإعداد في إعدادات الإضافة).", rows: found[:remaining] },
@@ -22,9 +39,10 @@
         <p class="amanat-dashboard-empty">لا توجد مواقف تحت الحد المضبوط في هذا الجدول.</p>
       <% else %>
         <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-financial-detail-table amanat-financial-alert-table">
-          <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th></tr></thead>
+          <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th><th>تحديث</th></tr></thead>
           <tbody>
             <% alert[:rows].each_with_index do |row, index| %>
+              <% entry = summary_for.call(row[:issue]) %>
               <tr class="has-negative">
                 <td><%= index + 1 %></td>
                 <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
@@ -33,6 +51,23 @@
                 <% %i[observed referral paid unpaid submitted].each do |role| %><td class="amanat-number"><%= number_with_delimiter(row[:totals][role], delimiter: ',') %></td><% end %>
                 <td class="amanat-number"><%= number_with_delimiter(row[:alert_remaining], delimiter: ',') %></td>
                 <td class="amanat-number"><%= number_with_delimiter(row[:alert_savings], delimiter: ',') %></td>
+                <td rowspan="2" class="amanat-summary-update">
+                  <% if entry && entry[1].needs_update %>
+                    <% if can_update %>
+                      <%= button_to 'تحديث', refresh_project_amanat_position_summaries_path(@project), params: { position_ids: [row[:issue].id], return_to: 'alerts' },
+                            method: :post, form: { data: { turbo: false } }, class: 'button-small' %>
+                    <% else %>يحتاج تحديثاً<% end %>
+                    <%= link_to 'التفاصيل', project_amanat_position_summary_path(@project, row[:issue]) %>
+                  <% elsif entry %>✓ مطابق<% else %>—<% end %>
+                </td>
+              </tr>
+              <tr class="amanat-summary-actual">
+                <td colspan="4">فعلي (مجموع بنود الموقف<%= entry && entry[1].actual_totals ? '' : ' كما هي مخزّنة' %>)</td>
+                <% %i[observed referral paid unpaid submitted].each do |role| %>
+                  <% actual = entry && (entry[1].actual_totals || entry[0].totals) %>
+                  <td class="amanat-number <%= 'amanat-diff-bad' if actual && RedmineAmanatMigration::PositionSummary.differing_roles({ role => row[:totals][role] }, { role => actual[role] }).any? %>"><%= actual ? number_with_delimiter(actual[role].round(3).to_s('F')) : '—' %></td>
+                <% end %>
+                <td></td><td></td>
               </tr>
             <% end %>
           </tbody>

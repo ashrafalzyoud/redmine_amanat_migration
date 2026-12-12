@@ -6,16 +6,54 @@
 # updating needs permission to edit them.
 class AmanatPositionSummaryController < ApplicationController
   before_action :require_login
-  before_action :find_project_and_position
+  before_action :find_project_and_position, except: :refresh_positions
+  before_action :find_project, only: :refresh_positions
 
   FINANCIAL_MODULES = %w[tenders advances direct_purchase].freeze
 
   def index
     @summary = RedmineAmanatMigration::PositionSummary.new(project: @project, user: User.current, position: @position).call
+    @status = RedmineAmanatMigration::PositionSummary.status_for(@summary)
     @can_update = User.current.allowed_to?(:edit_issues, @project)
   rescue StandardError => e
     Rails.logger.error("[redmine_amanat_migration][position_summary] failed position_id=#{@position&.id} #{e.class}: #{e.message}")
     render_error status: 500, message: 'تعذر عرض جدول بنود الموقف. راجع سجل Redmine.'
+  end
+
+  MAX_BULK = 50
+
+  # Updates every listed position of this project (all its differing items,
+  # then the position and the reserve). Used by «تحديث الكل».
+  def refresh_positions
+    return render_403 unless User.current.allowed_to?(:edit_issues, @project)
+
+    ids = Array(params[:position_ids]).map(&:to_i).reject(&:zero?).uniq.first(MAX_BULK)
+    positions = Issue.visible(User.current).where(project_id: @project.id, id: ids,
+                                                  tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_financial_position))
+                     .order(:id).to_a
+    done = 0
+    items = 0
+    failures = []
+    positions.each do |position|
+      result = RedmineAmanatMigration::PositionSummary.new(project: @project, user: User.current, position: position).call
+      status = RedmineAmanatMigration::PositionSummary.status_for(result)
+      next unless status.needs_update
+
+      outcome = RedmineAmanatMigration::PositionSummary.refresh!(result, status)
+      items += outcome[:items].to_i
+      if outcome[:ok]
+        done += 1
+      else
+        failures << "##{position.id}: #{outcome[:message]}".strip
+      end
+    end
+    flash[:notice] = "تم تحديث #{done} موقفاً (#{items} بنداً أُعيد بناؤه)." if done.positive? || failures.empty?
+    flash[:error] = "تعذر تحديث #{failures.size} موقفاً وتُراجعت خطواتها: #{failures.first(5).join(' | ')}" if failures.any?
+    redirect_to bulk_return_path(positions.first)
+  rescue StandardError => e
+    Rails.logger.error("[redmine_amanat_migration][position_summary] bulk_refresh_failed #{e.class}: #{e.message}")
+    flash[:error] = "تعذر تنفيذ التحديث: #{e.message}"
+    redirect_to bulk_return_path(nil)
   end
 
   def refresh
@@ -43,6 +81,14 @@ class AmanatPositionSummaryController < ApplicationController
 
   private
 
+  def bulk_return_path(position)
+    if params[:return_to].to_s == 'summary' && position
+      project_amanat_position_summary_path(@project, position)
+    else
+      project_amanat_financial_alerts_path(@project)
+    end
+  end
+
   def find_project_and_position
     @project = Project.find(params[:project_id])
     return render_404 unless @project.visible?
@@ -53,5 +99,13 @@ class AmanatPositionSummaryController < ApplicationController
                                                   tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_financial_position))
                      .find_by(id: params[:position_id])
     render_404 unless @position
+  end
+
+  def find_project
+    @project = Project.find(params[:project_id])
+    return render_404 unless @project.visible?
+    return render_403 unless FINANCIAL_MODULES.any? { |name| @project.module_enabled?(name) }
+
+    render_403 unless User.current.allowed_to?(:view_issues, @project)
   end
 end

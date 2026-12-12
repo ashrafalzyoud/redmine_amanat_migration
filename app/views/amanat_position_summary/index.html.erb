@@ -11,6 +11,12 @@
   </nav>
   <h2>جدول بنود الموقف المالي #<%= @position.id %></h2>
   <p class="amanat-muted">في كل بند سطران: «المخزّن» ما هو مكتوب في البند، و«الفعلي» ما تعطيه شركاته ودفعاته الآن. يظهر زر التحديث فقط عند وجود اختلاف.</p>
+  <% if @status.needs_update && @can_update %>
+    <%= button_to "تحديث الكل (#{@status.differing_items.size} بند)", refresh_project_amanat_position_summaries_path(@project),
+          params: { position_ids: [@position.id], return_to: 'summary' }, method: :post, form: { data: { turbo: false } }, class: 'button' %>
+  <% elsif !@status.needs_update %>
+    <p class="amanat-diff-ok">✓ كل البنود والموقف مطابقة، لا حاجة للتحديث.</p>
+  <% end %>
   <% if @summary.truncated %><div class="flash warning">عُرض أول <%= RedmineAmanatMigration::PositionSummary::MAX_ITEMS %> بند فقط.</div><% end %>
   <% unless @summary.tender_family %>
     <div class="flash warning">حساب السطر «الفعلي» متاح الآن لمشاريع العطاءات (شركات ودفعات). في مشاريع السلف والشراء المباشر يظهر السطر المخزّن فقط، وزر التحديث متاح لكل بند.</div>

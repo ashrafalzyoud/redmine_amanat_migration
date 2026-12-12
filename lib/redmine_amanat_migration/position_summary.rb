@@ -48,6 +48,44 @@ module RedmineAmanatMigration
       ROLES.to_h { |role| [role, rows.sum(BigDecimal('0')) { |row| decimal(row[key][role]) }] }
     end
 
+    # What a position needs, from a finished summary: the actual totals of its
+    # items (tender projects), the items whose two lines differ, and whether the
+    # position's own written values differ from what its items give.
+    Status = Struct.new(:actual_totals, :differing_items, :position_differs, :needs_update, keyword_init: true)
+
+    def self.status_for(result)
+      differing = result.rows.select { |row| row[:actual] && row[:differing].any? }
+      actual_totals = nil
+      if result.tender_family && result.rows.any?
+        actual_totals = sum_rows(result.rows.map { |row| { actual: row[:actual] || row[:stored] } }, :actual)
+      end
+      reference = actual_totals || result.totals
+      position_differs = differing_roles(result.position_values, reference).any?
+      Status.new(actual_totals: actual_totals, differing_items: differing, position_differs: position_differs,
+                 needs_update: differing.any? || position_differs)
+    end
+
+    # Rebuilds every differing item bottom-up, then refreshes the position and
+    # its reserve. Stops at the first failure (each item is all-or-nothing).
+    # { ok:, items:, failed_item_id:, message: }
+    def self.refresh!(result, status = status_for(result))
+      rebuilt = 0
+      status.differing_items.each do |row|
+        outcome = RedmineMyRules::Services::ItemRebuild.call(row[:issue])
+        unless outcome[:ok]
+          return { ok: false, items: rebuilt, failed_item_id: row[:issue].id, message: outcome[:message] }
+        end
+
+        rebuilt += 1
+      end
+      position = result.position
+      refresh = RedmineMyRules::Services::TenderFinancialRefresh.call(position)
+      return { ok: true, items: rebuilt } if %i[success partial_success].include?(refresh)
+
+      detail = position.instance_variable_get(RedmineMyRules::Services::TenderFinancialRefresh::RESULT_IVAR)
+      { ok: false, items: rebuilt, failed_item_id: nil, message: detail.is_a?(Hash) ? detail[:message] : refresh.to_s }
+    end
+
     def initialize(project:, user:, position:)
       @project = project
       @user = user

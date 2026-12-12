@@ -40,6 +40,8 @@ RedmineApp::Application.routes.draw do
       to: 'amanat_migrations#project_items', as: :project_amanat_items
   get 'projects/:project_id/amanat_migration/history',
       to: 'amanat_migrations#project_history', as: :project_amanat_history
+  post 'projects/:project_id/amanat_migration/refresh_positions',
+       to: 'amanat_position_summary#refresh_positions', as: :refresh_project_amanat_position_summaries
   get 'projects/:project_id/amanat_migration/positions/:position_id/summary',
       to: 'amanat_position_summary#index', as: :project_amanat_position_summary
   post 'projects/:project_id/amanat_migration/positions/:position_id/summary/items/:item_id/refresh',
