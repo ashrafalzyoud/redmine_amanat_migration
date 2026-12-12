@@ -19,6 +19,45 @@ module RedmineMyRules
         referral.zero? && paid.zero? ? observed : referral - paid
       end
 
+      FAMILY_MODULES = %w[advances direct_purchase].freeze
+
+      # 'tenders', 'advances', 'direct_purchase' or nil for the project's
+      # financial family (tenders win, as everywhere else in the plugin).
+      def family_for(project)
+        return unless project
+        return 'tenders' if project.module_enabled?('tenders')
+
+        FAMILY_MODULES.find { |name| project.module_enabled?(name) }
+      end
+
+      # What an advance or direct-purchase item holds when rebuilt from its
+      # branches (pure, no database). Same rules the save-time rollups apply:
+      #   advances: branches = [{ referral:, payments: [{ paid:, submitted:, paid_status: }] }]
+      #             (advance -> receipts); referral = sum of the advances' referral,
+      #             paid = receipts in the paid status, submitted = all receipts.
+      #   direct_purchase: branches = [{ paid:, submitted:, paid_status: }] (the payments);
+      #             referral = observed, paid = payments in the paid status.
+      # Nothing referred or paid -> the whole observed value is unpaid (workflow
+      # «الغير مسدد والمسدد تعبئة الحقول»). An item with no branches keeps its
+      # stored referral (nothing to derive it from) and has nothing paid or submitted.
+      def family_values(family, observed:, stored_referral:, branches:)
+        observed = FinancialMath.decimal_or_zero(observed)
+        if family == 'direct_purchase'
+          payments = branches
+          referral = payments.empty? ? FinancialMath.decimal_or_zero(stored_referral) : observed
+        else
+          payments = branches.flat_map { |branch| branch[:payments] }
+          referral = if branches.empty?
+                       FinancialMath.decimal_or_zero(stored_referral)
+                     else
+                       branches.sum(BigDecimal('0')) { |branch| FinancialMath.decimal_or_zero(branch[:referral]) }
+                     end
+        end
+        paid = payments.select { |p| p[:paid_status] }.sum(BigDecimal('0')) { |p| FinancialMath.decimal_or_zero(p[:paid]) }
+        submitted = payments.sum(BigDecimal('0')) { |p| FinancialMath.decimal_or_zero(p[:submitted]) }
+        { observed: observed, referral: referral, paid: paid, unpaid: unpaid_for(observed, referral, paid), submitted: submitted }
+      end
+
       # Ordered issues the chain is run for. Pure planning, no writes.
       def plan_for(item, branches: nil, leaf_of: nil)
         branches ||= ::Issue.where(parent_id: item.id).order(:id).to_a.select { |i| TenderFinancialRefresh.refresh_trigger?(i) }
@@ -70,14 +109,62 @@ module RedmineMyRules
         written + 1
       end
 
+      # Advances (item <- advance <- receipts) and direct purchase (item <- payments):
+      # writes the item's referral, paid, unpaid and submitted from its branches
+      # with the formulas of `family_values`. In an advance, the receipts' paid and
+      # submitted totals are first written on the advance itself. Savings and the
+      # observed value are never touched. Writes inside the caller's transaction.
+      def rebuild_family_values(item, family)
+        cfg = Configuration
+        field = %i[observed referral paid unpaid submitted].to_h { |role| [role, cfg.tender_field_id(role)] }
+        paid_status = cfg.id(:statuses, :paid)
+        stored = lambda do |issue_id, role|
+          FinancialMath.decimal_or_zero(::CustomValue.where(customized_type: 'Issue', customized_id: issue_id,
+                                                            custom_field_id: field[role]).pick(:value))
+        end
+        written = 0
+        branches = ::Issue.where(parent_id: item.id)
+        if family == 'advances'
+          branches.pluck(:id).each do |advance_id|
+            receipts = ::Issue.where(parent_id: advance_id)
+            paid = CustomValueSum.call(scope: receipts.where(status_id: paid_status), field_id: field[:paid])
+            submitted = CustomValueSum.call(scope: receipts, field_id: field[:submitted])
+            unpaid = unpaid_for(stored.call(advance_id, :observed), stored.call(advance_id, :referral), paid)
+            TenderFinancialRefresh.send(:persist_issue_values, advance_id,
+                                        field[:paid] => paid.round(3), field[:submitted] => submitted.round(3),
+                                        field[:unpaid] => unpaid.round(3))
+            written += 1
+          end
+          totals = CustomValueSum.call_many(scope: branches, field_ids: [field[:referral], field[:paid], field[:submitted]])
+          has_branches = branches.exists?
+          referral = has_branches ? totals.fetch(field[:referral]) : stored.call(item.id, :referral)
+          paid = totals.fetch(field[:paid])
+          submitted = totals.fetch(field[:submitted])
+        else
+          paid = CustomValueSum.call(scope: branches.where(status_id: paid_status), field_id: field[:paid])
+          submitted = CustomValueSum.call(scope: branches, field_id: field[:submitted])
+          has_branches = branches.exists?
+          referral = has_branches ? stored.call(item.id, :observed) : stored.call(item.id, :referral)
+        end
+        updates = { field[:paid] => paid.round(3), field[:submitted] => submitted.round(3),
+                    field[:unpaid] => unpaid_for(stored.call(item.id, :observed), referral, paid).round(3) }
+        updates[field[:referral]] = referral.round(3) if has_branches
+        TenderFinancialRefresh.send(:persist_issue_values, item.id, updates)
+        written + 1
+      end
+
       # { ok:, runs:, failed_issue_id:, failed_status:, message: }
       def call(item, plan: nil, runner: TenderFinancialRefresh.method(:call))
-        tender = plan.nil? && item.project&.module_enabled?('tenders')
-        plan ||= tender ? [item] : plan_for(item)
+        family = plan.nil? ? family_for(item.project) : nil
+        plan ||= family ? [item] : plan_for(item)
         failure = nil
         runs = 0
         ::Issue.transaction(requires_new: true) do
-          runs += rebuild_tender_values(item) if tender
+          if family == 'tenders'
+            runs += rebuild_tender_values(item)
+          elsif family
+            runs += rebuild_family_values(item, family)
+          end
           plan.each do |issue|
             issue.instance_variable_set(FORCE_PAID_IVAR, true)
             status = runner.call(issue)

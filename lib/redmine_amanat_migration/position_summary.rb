@@ -12,7 +12,10 @@ module RedmineAmanatMigration
     TOLERANCE = BigDecimal('0.001')
     MAX_ITEMS = 500
 
-    Result = Struct.new(:position, :rows, :totals, :position_values, :differences, :truncated, :tender_family, :annual_budget, keyword_init: true)
+    # `tender_family` is true whenever the project has a financial family whose
+    # actual values can be rebuilt (tenders, advances or direct purchase);
+    # `family` names it.
+    Result = Struct.new(:position, :rows, :totals, :position_values, :differences, :truncated, :tender_family, :annual_budget, :family, keyword_init: true)
 
     def self.decimal(value)
       text = value.to_s.strip
@@ -119,25 +122,37 @@ module RedmineAmanatMigration
       items = scope.distinct.order('issues.id').limit(MAX_ITEMS + 1).to_a
       truncated = items.size > MAX_ITEMS
       items = items.first(MAX_ITEMS)
-      tender_family = @project.module_enabled?('tenders')
+      family = RedmineMyRules::Services::ItemRebuild.family_for(@project)
       stored_fields = ROLES.to_h { |role| [role, config.tender_field_id(role)] }
       values = custom_values(items.map(&:id), stored_fields.values)
-      tree = tender_family ? branches(items, stored_fields) : {}
+      tree = case family
+             when 'tenders' then branches(items, stored_fields)
+             when 'advances' then advance_branches(items, stored_fields)
+             when 'direct_purchase' then payment_branches(items, stored_fields)
+             else {}
+             end
 
       rows = items.map do |item|
         row_values = values.fetch(item.id, {})
         stored = ROLES.to_h { |role| [role, self.class.decimal(row_values[stored_fields[role]])] }
-        actual = tender_family ? self.class.actual_from_branches(stored[:observed], tree.fetch(item.id, [])) : nil
+        children = tree.fetch(item.id, [])
+        actual = case family
+                 when 'tenders' then self.class.actual_from_branches(stored[:observed], children)
+                 when 'advances', 'direct_purchase'
+                   RedmineMyRules::Services::ItemRebuild.family_values(family, observed: stored[:observed],
+                                                                       stored_referral: stored[:referral], branches: children)
+                 end
         { issue: item, stored: stored, actual: actual,
           differing: actual ? self.class.differing_roles(stored, actual) : [],
-          companies: tree.fetch(item.id, []) }
+          companies: family == 'direct_purchase' ? [] : children,
+          payments: family == 'direct_purchase' ? children : [] }
       end
 
       totals = self.class.sum_rows(rows, :stored)
       position_values = ROLES.to_h { |role| [role, self.class.decimal(@position.custom_field_value(POSITION_FIELDS[role]))] }
       Result.new(position: @position, rows: rows, totals: totals, position_values: position_values,
                  differences: self.class.differing_roles(totals, position_values),
-                 truncated: truncated, tender_family: tender_family,
+                 truncated: truncated, tender_family: !family.nil?, family: family,
                  annual_budget: self.class.decimal(@position.custom_field_value(454)))
     end
 
@@ -149,6 +164,42 @@ module RedmineAmanatMigration
       ::CustomValue.where(customized_type: 'Issue', customized_id: issue_ids, custom_field_id: field_ids)
                    .pluck(:customized_id, :custom_field_id, :value)
                    .each_with_object(Hash.new { |h, k| h[k] = {} }) { |(id, field, value), h| h[id][field] = value }
+    end
+
+    # Advances: { item_id => [{ issue: advance, referral:, payments: [receipts] }] }.
+    # Every child counts, as in the save-time rollup, whatever its tracker.
+    def advance_branches(items, fields)
+      return {} if items.empty?
+
+      advances = ::Issue.visible(@user).where(parent_id: items.map(&:id)).order(:id).to_a
+      receipts = ::Issue.visible(@user).where(parent_id: advances.map(&:id)).includes(:status).order(:id).to_a
+      advance_values = custom_values(advances.map(&:id), [fields[:referral]])
+      receipt_values = custom_values(receipts.map(&:id), [fields[:paid], fields[:submitted]])
+      paid_status = RedmineMyRules::Configuration.id(:statuses, :paid)
+      receipts_by_advance = receipts.group_by(&:parent_id)
+      advances.group_by(&:parent_id).transform_values do |list|
+        list.map do |advance|
+          { issue: advance, referral: advance_values.dig(advance.id, fields[:referral]),
+            payments: receipts_by_advance.fetch(advance.id, []).map { |receipt| payment_entry(receipt, receipt_values, fields, paid_status) } }
+        end
+      end
+    end
+
+    # Direct purchase: { item_id => [{ issue: payment, paid:, submitted:, paid_status: }] }.
+    def payment_branches(items, fields)
+      return {} if items.empty?
+
+      payments = ::Issue.visible(@user).where(parent_id: items.map(&:id)).includes(:status).order(:id).to_a
+      payment_values = custom_values(payments.map(&:id), [fields[:paid], fields[:submitted]])
+      paid_status = RedmineMyRules::Configuration.id(:statuses, :paid)
+      payments.group_by(&:parent_id).transform_values do |list|
+        list.map { |payment| payment_entry(payment, payment_values, fields, paid_status) }
+      end
+    end
+
+    def payment_entry(payment, values, fields, paid_status)
+      { issue: payment, paid: values.dig(payment.id, fields[:paid]), submitted: values.dig(payment.id, fields[:submitted]),
+        paid_status: payment.status_id.to_i == paid_status }
     end
 
     # { item_id => [{ issue:, referral:, payments: [{ issue:, paid:, submitted:, paid_status: }] }] }

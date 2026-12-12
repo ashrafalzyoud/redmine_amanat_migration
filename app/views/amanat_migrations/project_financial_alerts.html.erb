@@ -31,7 +31,7 @@
      ] + (thresholds[:remaining_percent_below] ? [
        { title: 'مواقف قاربت على النفاد', description: "المتبقي أقل من #{fmt.call(thresholds[:remaining_percent_below])}% من المخصص السنوي وما زال غير سالب.", rows: found[:low_percent] }
      ] : []) + [
-       { title: 'مواقف غير مطابقة مع بنودها', description: 'القيمة المكتوبة في الموقف تختلف عن مجموع بنوده الفعلي، أو بند يختلف عن شركاته ودفعاته. السطر الثاني هو الفعلي، وزر «تحديث» يعيد بناءه من الأسفل.', rows: mismatched }
+       { title: 'مواقف غير مطابقة مع بنودها', description: 'القيمة المكتوبة في الموقف تختلف عن مجموع بنوده الفعلي، أو بند يختلف عن فروعه (شركاته ودفعاته، أو سلفه ووصولاته، أو دفعاته). السطر الثاني هو الفعلي، وزر «تحديث» يعيد بناءه من الأسفل.', rows: mismatched }
      ]).each do |alert| %>
     <section class="amanat-dashboard-card amanat-financial-alert-card">
       <div class="amanat-dashboard-section-head">

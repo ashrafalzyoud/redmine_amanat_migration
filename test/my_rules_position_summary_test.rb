@@ -161,6 +161,79 @@ class ItemRebuildTest < Minitest::Test
   end
 end
 
+class FamilyValuesTest < Minitest::Test
+  R = RedmineMyRules::Services::ItemRebuild
+
+  def d(value) = BigDecimal(value.to_s)
+
+  def test_direct_purchase_refers_the_whole_observed_and_pays_only_paid_payments
+    payments = [{ paid: '40', submitted: '40', paid_status: true },
+                { paid: '30', submitted: '30', paid_status: false }]
+    v = R.family_values('direct_purchase', observed: '100', stored_referral: '0', branches: payments)
+    assert_equal d(100), v[:referral]
+    assert_equal d(40), v[:paid]
+    assert_equal d(60), v[:unpaid]
+    assert_equal d(70), v[:submitted]
+  end
+
+  def test_direct_purchase_without_payments_keeps_its_stored_referral_and_has_nothing_paid
+    v = R.family_values('direct_purchase', observed: '100', stored_referral: '25', branches: [])
+    assert_equal d(25), v[:referral]
+    assert_equal d(0), v[:paid]
+    assert_equal d(25), v[:unpaid]
+    assert_equal d(0), v[:submitted]
+  end
+
+  def test_direct_purchase_with_no_referral_and_no_payments_has_all_observed_unpaid
+    v = R.family_values('direct_purchase', observed: '100', stored_referral: nil, branches: [])
+    assert_equal d(100), v[:unpaid]
+  end
+
+  def test_advances_sum_the_referral_of_the_advances_and_the_paid_receipts
+    advances = [
+      { referral: '1000', payments: [{ paid: '300', submitted: '300', paid_status: true },
+                                     { paid: '200', submitted: '200', paid_status: false }] },
+      { referral: '500', payments: [{ paid: '100', submitted: '150', paid_status: true }] }
+    ]
+    v = R.family_values('advances', observed: '1700', stored_referral: '0', branches: advances)
+    assert_equal d(1500), v[:referral]
+    assert_equal d(400), v[:paid]
+    assert_equal d(1100), v[:unpaid]
+    assert_equal d(650), v[:submitted]
+  end
+
+  def test_advances_referred_but_unpaid_have_the_referral_unpaid
+    v = R.family_values('advances', observed: '1000', stored_referral: '0', branches: [{ referral: '400', payments: [] }])
+    assert_equal d(400), v[:unpaid]
+  end
+
+  def test_advance_item_without_branches_keeps_the_stored_referral
+    v = R.family_values('advances', observed: '90', stored_referral: '30', branches: [])
+    assert_equal d(30), v[:referral]
+    assert_equal d(30), v[:unpaid]
+    v = R.family_values('advances', observed: '90', stored_referral: '', branches: [])
+    assert_equal d(90), v[:unpaid]
+  end
+
+  def test_blank_and_junk_values_count_as_zero
+    payments = [{ paid: nil, submitted: 'abc', paid_status: true }]
+    v = R.family_values('direct_purchase', observed: nil, stored_referral: nil, branches: payments)
+    assert_equal [d(0)] * 5, v.values_at(:observed, :referral, :paid, :unpaid, :submitted)
+  end
+
+  FakeProject = Struct.new(:modules) do
+    def module_enabled?(name) = modules.include?(name)
+  end
+
+  def test_family_comes_from_the_enabled_module_and_tenders_win
+    assert_equal 'tenders', R.family_for(FakeProject.new(%w[tenders advances]))
+    assert_equal 'advances', R.family_for(FakeProject.new(%w[advances]))
+    assert_equal 'direct_purchase', R.family_for(FakeProject.new(%w[direct_purchase]))
+    assert_nil R.family_for(FakeProject.new([]))
+    assert_nil R.family_for(nil)
+  end
+end
+
 class PositionSummaryStatusTest < Minitest::Test
   S = RedmineAmanatMigration::PositionSummary
   Result = S::Result

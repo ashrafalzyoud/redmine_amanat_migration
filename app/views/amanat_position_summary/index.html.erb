@@ -2,6 +2,8 @@
   <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
 <% end %>
 <% roles = RedmineAmanatMigration::PositionSummary::ROLES %>
+<% advances = @summary.family == 'advances' %>
+<% branch_label, leaf_label = advances ? ['سلفة', 'وصل'] : ['شركة', 'دفعة'] %>
 <% labels = { observed: 'المرصود', referral: 'المحال', paid: 'المسدد', unpaid: 'غير المسدد', submitted: 'المرفوع للتسديد' } %>
 <% fmt = ->(value) { number_with_delimiter(value.round(3).to_s('F')) } %>
 <div class="amanat-workspace amanat-summary-page" dir="rtl">
@@ -10,7 +12,7 @@
     <span class="amanat-position-project"><%= h(@project.name) %></span>
   </nav>
   <h2>جدول بنود الموقف المالي #<%= @position.id %></h2>
-  <p class="amanat-muted">في كل بند سطران: «المخزّن» ما هو مكتوب في البند، و«الفعلي» ما تعطيه شركاته ودفعاته الآن. يظهر زر التحديث فقط عند وجود اختلاف.</p>
+  <p class="amanat-muted">في كل بند سطران: «المخزّن» ما هو مكتوب في البند، و«الفعلي» ما تعطيه <%= @summary.family == 'advances' ? 'سلفه ووصولاته' : (@summary.family == 'direct_purchase' ? 'دفعاته' : 'شركاته ودفعاته') %> الآن. يظهر زر التحديث فقط عند وجود اختلاف.</p>
   <% if @status.blocked? %>
     <div class="flash warning">⚠ <%= h(@status.blocked_reason) %> لن يُنفَّذ أي تحديث على هذا الموقف قبل تصحيح البند.</div>
   <% elsif @status.needs_update && @can_update %>
@@ -20,10 +22,6 @@
     <p class="amanat-diff-ok">✓ كل البنود والموقف مطابقة، لا حاجة للتحديث.</p>
   <% end %>
   <% if @summary.truncated %><div class="flash warning">عُرض أول <%= RedmineAmanatMigration::PositionSummary::MAX_ITEMS %> بند فقط.</div><% end %>
-  <% unless @summary.tender_family %>
-    <div class="flash warning">حساب السطر «الفعلي» متاح الآن لمشاريع العطاءات (شركات ودفعات). في مشاريع السلف والشراء المباشر يظهر السطر المخزّن فقط، وزر التحديث متاح لكل بند.</div>
-  <% end %>
-
   <table class="list amanat-summary-table">
     <thead>
       <tr><th>البند</th><th></th><% roles.each do |role| %><th><%= labels[role] %></th><% end %><th>تحديث</th></tr>
@@ -49,18 +47,25 @@
             <%= link_to "##{item.id} #{item.subject}", issue_path(item) %>
             <small><%= h(item.status&.name) %></small>
             <% if row[:companies].any? %>
-              <details class="amanat-descendants"><summary><%= row[:companies].size %> شركة · <%= row[:companies].sum { |c| c[:payments].size } %> دفعة</summary>
+              <details class="amanat-descendants"><summary><%= row[:companies].size %> <%= branch_label %> · <%= row[:companies].sum { |c| c[:payments].size } %> <%= leaf_label %></summary>
                 <% row[:companies].each do |company| %>
-                  <div><%= link_to "شركة ##{company[:issue].id}", issue_path(company[:issue]) %>
+                  <div><%= link_to "#{branch_label} ##{company[:issue].id}", issue_path(company[:issue]) %>
                     <span dir="ltr">إحالة <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(company[:referral])) %></span>
                     <% if company[:payments].any? %>
                       <ul><% company[:payments].each do |payment| %>
-                        <li><%= link_to "دفعة ##{payment[:issue].id}", issue_path(payment[:issue]) %> <small><%= h(payment[:issue].status&.name) %></small>
+                        <li><%= link_to "#{leaf_label} ##{payment[:issue].id}", issue_path(payment[:issue]) %> <small><%= h(payment[:issue].status&.name) %></small>
                           <span dir="ltr">مسدد <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(payment[:paid])) %> · مرفوع <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(payment[:submitted])) %></span></li>
                       <% end %></ul>
                     <% end %>
                   </div>
                 <% end %>
+              </details>
+            <% elsif row[:payments].any? %>
+              <details class="amanat-descendants"><summary><%= row[:payments].size %> دفعة</summary>
+                <ul><% row[:payments].each do |payment| %>
+                  <li><%= link_to "دفعة ##{payment[:issue].id}", issue_path(payment[:issue]) %> <small><%= h(payment[:issue].status&.name) %></small>
+                    <span dir="ltr">مسدد <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(payment[:paid])) %> · مرفوع <%= fmt.call(RedmineAmanatMigration::PositionSummary.decimal(payment[:submitted])) %></span></li>
+                <% end %></ul>
               </details>
             <% end %>
           </td>
