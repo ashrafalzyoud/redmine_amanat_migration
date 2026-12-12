@@ -51,3 +51,53 @@ class PositionAuditTest < Minitest::Test
     A::RESERVE_FIELDS.each { |id| assert_match(/(\b#{id} =>|\[#{id}\] =)/, reserve_body, "reserve field #{id}") }
   end
 end
+
+class PositionAuditRunTest < Minitest::Test
+  A = RedmineMyRules::Services::PositionAudit
+
+  FakeIssue = Struct.new(:id, :project_id)
+
+  class FakeRelation
+    def initialize(rows) = @rows = rows
+    def order(*) = self
+    def find_each(&block) = @rows.each(&block)
+  end
+
+  def setup
+    reset_settings!
+    @had_issue = Object.const_defined?(:Issue)
+    @old = Object.const_get(:Issue) if @had_issue
+    Object.send(:remove_const, :Issue) if @had_issue
+    rows = { 184 => [FakeIssue.new(1, 7), FakeIssue.new(2, 7)], 212 => [FakeIssue.new(3, 7)] }
+    tracker_rows = rows
+    issue = Class.new do
+      define_singleton_method(:where) do |project_id:, tracker_id:|
+        FakeRelation.new(tracker_rows.fetch(tracker_id, []))
+      end
+    end
+    Object.const_set(:Issue, issue)
+    @orig = A.method(:audit_issue)
+    A.define_singleton_method(:audit_issue) do |i, kind|
+      i.id == 2 ? [{ field_id: 459, stored: BigDecimal('5'), expected: BigDecimal('4') }] : []
+    end
+  end
+
+  def teardown
+    A.define_singleton_method(:audit_issue, @orig)
+    Object.send(:remove_const, :Issue)
+    Object.const_set(:Issue, @old) if @had_issue
+  end
+
+  def test_collects_only_the_differences_and_tags_them
+    report = A.run(project_ids: [7], limit: 0)
+    assert_equal 3, report[:checked]
+    assert_equal 1, report[:rows].size
+    row = report[:rows].first
+    assert_equal [:position, 2, 7, 459], [row[:kind], row[:issue_id], row[:project_id], row[:field_id]]
+  end
+
+  def test_the_limit_stops_the_sweep
+    report = A.run(project_ids: [7], limit: 2)
+    assert_equal 2, report[:checked]
+  end
+end

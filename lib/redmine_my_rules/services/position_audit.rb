@@ -46,6 +46,35 @@ module RedmineMyRules
         issue.available_custom_fields.any? { |field| field.id == field_id }
       end
 
+      FINANCIAL_MODULES = %w[tenders advances direct_purchase].freeze
+
+      # Projects with at least one financial module (the audit default scope).
+      def self.default_project_ids
+        ::Project.all.select { |p| FINANCIAL_MODULES.any? { |m| p.module_enabled?(m) } }.map(&:id)
+      end
+
+      # Read-only sweep over positions (184) and reserves (212).
+      # Returns { checked:, project_count:, rows: [{kind:, issue_id:, project_id:, field_id:, stored:, expected:}] }.
+      def self.run(project_ids: nil, limit: 0)
+        ids = Array(project_ids).map(&:to_i).reject(&:zero?)
+        ids = default_project_ids if ids.empty?
+        trackers = { position: Configuration.id(:trackers, :tender_financial_position),
+                     reserve: Configuration.id(:trackers, :tender_annual_reserve) }
+        rows = []
+        checked = 0
+        trackers.each do |kind, tracker_id|
+          ::Issue.where(project_id: ids, tracker_id: tracker_id).order(:id).find_each do |issue|
+            break if limit.to_i.positive? && checked >= limit.to_i
+
+            checked += 1
+            audit_issue(issue, kind).each do |finding|
+              rows << finding.merge(kind: kind, issue_id: issue.id, project_id: issue.project_id)
+            end
+          end
+        end
+        { checked: checked, project_count: ids.size, rows: rows }
+      end
+
       # kind: :position or :reserve. Returns the differences for one issue.
       def self.audit_issue(issue, kind)
         fields = kind == :reserve ? RESERVE_FIELDS : POSITION_FIELDS

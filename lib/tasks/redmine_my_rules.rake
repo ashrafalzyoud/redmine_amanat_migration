@@ -125,26 +125,10 @@ namespace :redmine_my_rules do
     require 'csv'
 
     project_ids = ENV['PROJECT_ID'].to_s.split(',').map(&:to_i).reject(&:zero?)
-    if project_ids.empty?
-      project_ids = Project.all.select { |p| %w[tenders advances direct_purchase].any? { |m| p.module_enabled?(m) } }.map(&:id)
-    end
-    limit = ENV['LIMIT'].to_i
-    audit = RedmineMyRules::Services::PositionAudit
-    position_tracker = RedmineMyRules::Configuration.id(:trackers, :tender_financial_position)
-    reserve_tracker = RedmineMyRules::Configuration.id(:trackers, :tender_annual_reserve)
-    rows = []
-    checked = 0
-
-    { position: position_tracker, reserve: reserve_tracker }.each do |kind, tracker_id|
-      Issue.where(project_id: project_ids, tracker_id: tracker_id).order(:id).find_each do |issue|
-        break if limit.positive? && checked >= limit
-
-        checked += 1
-        audit.audit_issue(issue, kind).each do |finding|
-          rows << finding.merge(kind: kind, issue_id: issue.id, project_id: issue.project_id)
-        end
-      end
-    end
+    report = RedmineMyRules::Services::PositionAudit.run(project_ids: project_ids, limit: ENV['LIMIT'].to_i)
+    checked = report[:checked]
+    rows = report[:rows]
+    project_ids = project_ids.empty? ? Array.new(report[:project_count]) : project_ids
 
     puts "Checked #{checked} position/reserve issue(s) in #{project_ids.size} project(s); #{rows.size} mismatching field(s). Nothing was modified."
     rows.each do |f|

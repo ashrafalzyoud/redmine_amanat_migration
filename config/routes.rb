@@ -7,6 +7,7 @@ RedmineApp::Application.routes.draw do
   get 'admin/amanat_migration/financial_control', to: 'amanat_financial_control#index', as: :amanat_financial_control
   get 'admin/amanat_migration/followups', to: 'amanat_followups#index', as: :amanat_followups
   post 'admin/amanat_migration/followups/:id/retry', to: 'amanat_followups#retry_refresh', as: :retry_amanat_followup
+  get 'admin/amanat_migration/audit', to: 'amanat_position_audit#index', as: :amanat_position_audit
   get 'admin/amanat_migration/trace', to: 'amanat_financial_trace#index', as: :amanat_financial_trace
   # Administrator workflow-rules manager
   get 'admin/amanat_migration/rules', to: 'my_rules/rules_manager#index', as: :amanat_rules_manager

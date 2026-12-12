@@ -1,0 +1,53 @@
+<div class="amanat-admin" dir="rtl">
+  <section class="amanat-admin-card">
+    <div class="amanat-card-header"><div>
+      <h3>مركز التدقيق المالي</h3>
+      <p>يقارن القيم المخزّنة في موقف مالي الإدارة (184) والمخصص السنوي (212) بحساب جديد. للقراءة فقط ولا يعدّل شيئاً.
+        <%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %> | <%= link_to 'التسويات غير المكتملة', amanat_followups_path %></p>
+    </div></div>
+    <%= form_tag amanat_position_audit_path, method: :get do %>
+      <%= hidden_field_tag :run, '1' %>
+      <div class="amanat-settings-grid">
+        <div class="amanat-setting-field amanat-field-wide">
+          <%= label_tag :project_ids, 'المشاريع (اتركها فارغة لكل مشاريع العطاءات والسلف والشراء المباشر)' %>
+          <%= select_tag :project_ids, options_for_select(@projects.map { |p| [p.name, p.id] }, @project_ids), multiple: true, size: 8, class: 'amanat-input' %>
+        </div>
+        <div class="amanat-setting-field">
+          <%= label_tag :limit, 'أقصى عدد من المواقف والمخصصات' %>
+          <%= number_field_tag :limit, @limit, min: 1, max: AmanatPositionAuditController::MAX_LIMIT, class: 'amanat-input' %>
+          <small>الفحص يمرّ على المواقف أولاً ثم المخصصات، فارفع الحد لتغطية الاثنين.</small>
+        </div>
+      </div>
+      <p><%= submit_tag 'تشغيل التدقيق', class: 'button-small' %></p>
+    <% end %>
+  </section>
+
+  <% if @report %>
+    <% rows = @report[:rows] %>
+    <section class="amanat-admin-card">
+      <div class="amanat-card-header"><div>
+        <h3><%= rows.empty? ? 'لا توجد فروقات' : "#{rows.size} حقل مختلف" %></h3>
+        <p>فُحص <%= @report[:checked] %> بنداً في <%= @report[:project_count] %> مشروعاً.
+          <%= link_to 'تصدير CSV', amanat_position_audit_path(format: :csv, run: 1, limit: @limit, project_ids: @project_ids) %></p>
+      </div></div>
+      <% unless rows.empty? %>
+        <table class="list">
+          <thead><tr><th>النوع</th><th>البند</th><th>المشروع</th><th>الحقل</th><th>المخزّن</th><th>المحسوب</th><th>الفرق</th></tr></thead>
+          <tbody>
+            <% rows.each do |f| %>
+              <tr>
+                <td><%= f[:kind] == :reserve ? 'مخصص سنوي (212)' : 'موقف مالي (184)' %></td>
+                <td><%= link_to "##{f[:issue_id]}", issue_path(f[:issue_id]) %></td>
+                <td><%= f[:project_id] %></td>
+                <td><%= f[:field_id] %></td>
+                <td dir="ltr"><%= f[:stored].to_s('F') %></td>
+                <td dir="ltr"><%= f[:expected].to_s('F') %></td>
+                <td dir="ltr"><%= (f[:stored] - f[:expected]).to_s('F') %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      <% end %>
+    </section>
+  <% end %>
+</div>
