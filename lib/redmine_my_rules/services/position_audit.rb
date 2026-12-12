@@ -12,8 +12,8 @@ module RedmineMyRules
     module PositionAudit
       POSITION_NAME = 'حساب الموقف المالي جديد 1'
       RESERVE_NAME = 'حساب المخصص السنوي الاجمالي'
-      POSITION_FIELDS = [466, 456, 458, 459, 460, 465, 488, 529, 706, 586, 707, 708, 709, 461, 468, 705, 696].freeze
-      RESERVE_FIELDS = [466, 456, 458, 459, 460, 461, 468, 465, 488, 567, 696].freeze
+      POSITION_FIELDS = [466, 456, 458, 459, 460, 465, 488, 529, 706, 586, 707, 708, 709, 461, 468, 705, 696, 608].freeze
+      RESERVE_FIELDS = [466, 456, 458, 459, 460, 461, 468, 465, 488, 567, 696, 608].freeze
       RATIO_FIELDS = [461, 696, 705].freeze
       TOLERANCE = BigDecimal('0.001')
       RATIO_TOLERANCE = BigDecimal('0.01')

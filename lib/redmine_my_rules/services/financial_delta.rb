@@ -84,8 +84,8 @@ module RedmineMyRules
         deltas = ROLES.to_h { |role| [SUMMARY.fetch(role), after.fetch(fields.fetch(role)) - context.fetch(:before).fetch(fields.fetch(role))] }
         deltas.reject! { |_field, value| value.zero? }
         return true if deltas.empty?
-        position_values = read(position.id, SUMMARY.values + [454, 469, 696, 468, 529, 709])
-        reserve_values = read(reserve.id, SUMMARY.values + [696, 468])
+        position_values = read(position.id, SUMMARY.values + [454, 469, 696, 468, 529, 709, 608])
+        reserve_values = read(reserve.id, SUMMARY.values + [696, 468, 608])
         position_updates = deltas.to_h { |field, delta| [field, position_values.fetch(field) + delta] }
         reserve_updates = deltas.to_h { |field, delta| [field, reserve_values.fetch(field) + delta] }
         if deltas.key?(456)
@@ -98,6 +98,17 @@ module RedmineMyRules
           count_change = (new_referral.positive? ? 1 : 0) - (old_referral.positive? ? 1 : 0)
           position_updates[529] = position_values.fetch(529) + count_change
           position_updates[709] = position_values.fetch(709) - count_change
+        end
+        if deltas.key?(456) || deltas.key?(458)
+          # 608 = observed of the items that have a referral value.
+          before = context.fetch(:before)
+          old_referred = before.fetch(fields.fetch(:referral)).positive? ? before.fetch(fields.fetch(:observed)) : 0
+          new_referred = after.fetch(fields.fetch(:referral)).positive? ? after.fetch(fields.fetch(:observed)) : 0
+          referred_change = new_referred - old_referred
+          unless referred_change.zero?
+            position_updates[608] = position_values.fetch(608) + referred_change
+            reserve_updates[608] = reserve_values.fetch(608) + referred_change
+          end
         end
         if deltas.key?(459) || deltas.key?(458)
           position_updates[461] = percentage(position_updates.fetch(459, position_values.fetch(459)), position_updates.fetch(458, position_values.fetch(458)))

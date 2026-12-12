@@ -148,7 +148,7 @@ module RedmineMyRules
           field_id = trust_tracker?(type) ? 564 : 563
           value = issue.custom_field_value(field_id).to_i
           scope = Issue.joins(:custom_values).where(tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_financial_position), custom_values: { custom_field_id: field_id, value: value })
-          sums = aggregate(scope, [466, 456, 458, 459, 460, 468, 465, 488, 454, 696])
+          sums = aggregate(scope, [466, 456, 458, 459, 460, 468, 465, 488, 454, 696, 608])
           count = issue_count(scope)
           referral = FinancialMath.decimal(sums[458])
           paid = FinancialMath.decimal(sums[459])
@@ -164,6 +164,7 @@ module RedmineMyRules
             465 => FinancialMath.decimal(sums[465]).round(3),
             488 => FinancialMath.decimal(sums[488]).round(3),
             567 => FinancialMath.decimal(sums[454]).round(3),
+            608 => FinancialMath.decimal(sums[608]).round(3),
             696 => count.zero? ? 0 : FinancialMath.decimal(sums[696]).round(3) / count
           }
           set_fields(issue, fields)
@@ -324,6 +325,11 @@ module RedmineMyRules
           source_field_ids = [observed_field, paid_field, unpaid_field, referral_field, savings_field, submitted_field]
           summaries = aggregate(issue_scope, source_field_ids)
           issue_total = issue_count(issue_scope)
+          referred_ids = CustomValue.where(customized_type: 'Issue', custom_field_id: referral_field,
+                                           customized_id: issue_scope.reselect('issues.id'))
+                                    .where(Arel.sql("CAST(NULLIF(value, '') AS DECIMAL(20,3)) > 0"))
+                                    .select(:customized_id)
+          referred_observed = FinancialMath.decimal(aggregate(issue_scope.where(id: referred_ids), [observed_field])[observed_field])
           submitted_count = CustomValue.where(customized_type: 'Issue', custom_field_id: referral_field,
                                               customized_id: issue_scope.reselect('issues.id'))
                                        .where(Arel.sql("CAST(NULLIF(value, '') AS DECIMAL(20,3)) > 0"))
@@ -339,6 +345,7 @@ module RedmineMyRules
             465 => FinancialMath.decimal(summaries[savings_field]),
             488 => FinancialMath.decimal(summaries[submitted_field]),
             529 => submitted_count,
+            608 => referred_observed,
             706 => submitted_count1,
             586 => submitted_count2,
             707 => issue_total - submitted_count2,
