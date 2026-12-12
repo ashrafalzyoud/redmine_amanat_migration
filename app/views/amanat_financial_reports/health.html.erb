@@ -2,11 +2,19 @@
 <%= render 'amanat_migrations/project_header' %>
 <div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page" dir="rtl">
 <h3>فحص الصحة المالية</h3>
-<p>فحص للقراءة فقط لـ <%= @checked %> موقفاً: تناقض الحقول المخزنة مع المحتسب منها. لا يعدّل شيئاً. المواقف غير المرتبطة بعناصر لا يغطيها هذا الفحص بعد.</p>
+<p>فحص للقراءة فقط لـ <%= @checked %> موقفاً: تناقض الحقول المخزنة مع المحتسب منها. لا يعدّل شيئاً.</p>
 <% if @findings.empty? %><p class="amanat-dashboard-empty">لا توجد ملاحظات.</p><% else %>
 <table class="list"><thead><tr><th>الموقف</th><th>الملاحظات</th></tr></thead><tbody>
 <% @findings.each do |f| %><tr><td><%= link_to position_label(f[:row]), issue_path(f[:row][:issue]) %></td>
 <td><ul><% f[:codes].each do |code| %><li><%= RedmineAmanatMigration::FinancialReports::HEALTH_CODES.fetch(code) %></li><% end %></ul></td></tr><% end %>
+</tbody></table>
+<% end %>
+<h4>مواقف غير مرتبطة بالشجرة المالية</h4>
+<p>موقف لا يتبع مخصصاً سنوياً أو لا يرتبط ببند تسديد/أمانات لا تتحدّث أرقامه تلقائياً، فقد يبدو سليماً وهو قديم.</p>
+<% if @unlinked.empty? %><p class="amanat-dashboard-empty">كل المواقف مرتبطة.</p><% else %>
+<table class="list"><thead><tr><th>الموقف</th><th>السبب</th></tr></thead><tbody>
+<% @unlinked.each do |f| %><tr><td><%= link_to position_label(f[:row]), issue_path(f[:row][:issue]) %></td>
+<td><ul><% f[:codes].each do |code| %><li><%= RedmineAmanatMigration::FinancialReports::UNLINKED_CODES.fetch(code) %></li><% end %></ul></td></tr><% end %>
 </tbody></table>
 <% end %>
 </div>

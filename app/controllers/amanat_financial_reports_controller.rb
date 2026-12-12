@@ -14,6 +14,7 @@ class AmanatFinancialReportsController < ApplicationController
     @amanat_section = :health
     load_positions
     @findings = Reports.health(@positions)
+    @unlinked = Reports.unlinked(@positions, **linkage_context)
     @checked = @positions.size
   end
 
@@ -79,6 +80,29 @@ class AmanatFinancialReportsController < ApplicationController
 
   def dashboard
     RedmineAmanatMigration::ProjectDashboard.new(project: @project, user: User.current)
+  end
+
+  # Which positions are wired into the tree: related to an item, parented by a reserve.
+  # Read-only queries, two small lookups regardless of how many positions there are.
+  def linkage_context
+    ids = @positions.map { |row| row[:issue].id }
+    return { related_ids: [], reserve_ids: [] } if ids.empty?
+
+    item_trackers = RedmineMyRules::Configuration.tender_tracker_ids(:settlement) +
+                    RedmineMyRules::Configuration.tender_tracker_ids(:trust)
+    relations = IssueRelation.where(relation_type: 'relates')
+                             .where('issue_from_id IN (:ids) OR issue_to_id IN (:ids)', ids: ids)
+                             .pluck(:issue_from_id, :issue_to_id)
+    others = relations.flat_map { |from, to| [from, to] }.uniq - ids
+    item_ids = Issue.where(id: others, tracker_id: item_trackers).pluck(:id)
+    related = relations.filter_map do |from, to|
+      if ids.include?(from) && item_ids.include?(to) then from
+      elsif ids.include?(to) && item_ids.include?(from) then to
+      end
+    end
+    parent_ids = @positions.map { |row| row[:issue].parent_id }.compact.uniq
+    reserves = Issue.where(id: parent_ids, tracker_id: RedmineMyRules::Configuration.id(:trackers, :tender_annual_reserve)).pluck(:id)
+    { related_ids: related.uniq, reserve_ids: reserves }
   end
 
   def load_positions

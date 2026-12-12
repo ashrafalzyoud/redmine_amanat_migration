@@ -21,6 +21,19 @@ module RedmineMyRules
         BigDecimal('0')
       end
 
+      # Exact replacement for the legacy `value.to_f.round(3)` idiom in the
+      # workflow scripts: blank or unparsable text is 0, the result is a
+      # BigDecimal rounded to `places`, never a Float.
+      def money(value, places = 3)
+        decimal_or_zero(value).round(places)
+      end
+
+      # Plain decimal text ("1500.0", never "0.15e4") for messages and for values
+      # assigned to custom fields. BigDecimal#to_s alone would print scientific form.
+      def text(value, places = 3)
+        money(value, places).to_s('F')
+      end
+
       def stored_value(value)
         decimal(value).round(3).to_s('F')
       end

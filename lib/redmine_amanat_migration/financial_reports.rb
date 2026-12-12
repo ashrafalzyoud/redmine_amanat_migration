@@ -18,6 +18,11 @@ module RedmineAmanatMigration
       stored_savings_mismatch: 'الوفر المخزن لا يساوي المرصود - المحال'
     }.freeze
 
+    UNLINKED_CODES = {
+      no_reserve_parent: 'غير مرتبط بمخصص سنوي (212) كأب له',
+      no_related_item: 'لا توجد علاقة «مرتبط بـ» تربطه ببند تسديد/أمانات'
+    }.freeze
+
     def self.dec(value)
       return value if value.is_a?(BigDecimal)
       # Dashboard rows carry floats; amounts have three decimals, so rounding
@@ -53,6 +58,22 @@ module RedmineAmanatMigration
         codes << :observed_without_budget if f[:budget].zero? && f[:observed].positive?
         codes << :stored_remaining_mismatch if (f[:stored_remaining] - remaining).abs > TOLERANCE
         codes << :stored_savings_mismatch if (f[:stored_savings] - savings).abs > TOLERANCE
+        { row: row, codes: codes } unless codes.empty?
+      end
+    end
+
+    # Positions that are not wired into the tree the rollups rely on. The figures of
+    # such a position are never refreshed, so it can look healthy while being stale.
+    # related_ids: ids of positions that have a "relates" link to a settlement/trust
+    # item; reserve_ids: ids of annual reserves (212). Both are computed by the caller.
+    def self.unlinked(rows, related_ids:, reserve_ids:)
+      related = related_ids.to_a
+      reserves = reserve_ids.to_a
+      rows.filter_map do |row|
+        issue = row[:issue]
+        codes = []
+        codes << :no_reserve_parent unless reserves.include?(issue.parent_id)
+        codes << :no_related_item unless related.include?(issue.id)
         { row: row, codes: codes } unless codes.empty?
       end
     end

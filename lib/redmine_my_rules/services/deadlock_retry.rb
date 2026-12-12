@@ -34,7 +34,12 @@ module RedmineMyRules
         (0.05 * attempt) + (rand * 0.05)
       end
 
-      def call(context:, max: MAX_RETRIES)
+      # before_retry runs after the back-off and before the next attempt. The
+      # caller uses it to rebuild state the failed attempt may have changed (the
+      # in-memory Issue keeps its dirty/value_was state after a rollback, which
+      # would make the next attempt compute a zero delta). Returning false means
+      # "cannot reset safely": the original error is re-raised instead of retrying.
+      def call(context:, max: MAX_RETRIES, before_retry: nil)
         attempts = 0
         begin
           attempts += 1
@@ -47,6 +52,8 @@ module RedmineMyRules
 
           Rails.logger.warn("[redmine_my_rules][deadlock] retry context=#{context} attempt=#{attempts}/#{max} error=#{e.class}")
           sleep(delay(attempts))
+          raise if before_retry && before_retry.call == false
+
           retry
         end
       end

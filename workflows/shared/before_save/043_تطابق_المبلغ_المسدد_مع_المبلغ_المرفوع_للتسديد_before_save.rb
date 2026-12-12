@@ -3,8 +3,8 @@ paid_field = RedmineMyRules::Configuration.tender_field_id(:paid)
 if ([RedmineMyRules::Configuration.tender_tracker_id(:payment),161,162].include?(@issue.tracker_id) &&  ((@issue.status_id) != 53)) 
   
    ### قراءة قيم المبلغ المرفوع للتسديد والمسدد
-   @requested_paid=@issue.custom_field_value(submitted_field).to_f.round(3) 
-   @paid_funds=@issue.custom_field_value(paid_field).to_f.round(3) 
+   @requested_paid=RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(submitted_field)) 
+   @paid_funds=RedmineMyRules::Services::FinancialMath.money(@issue.custom_field_value(paid_field)) 
    @matching = @requested_paid - @paid_funds
  
    ### التأكد من ادخال المبلغ المرفوع للتسديد

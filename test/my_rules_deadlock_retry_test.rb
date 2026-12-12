@@ -74,4 +74,37 @@ class DeadlockRetryTest < Minitest::Test
     assert R.deadlock?(ActiveRecord::LockWaitTimeout.new)
     refute R.deadlock?(RuntimeError.new)
   end
+  def test_before_retry_runs_between_attempts_and_only_when_retrying
+    enable!
+    resets = 0
+    calls = 0
+    result = R.call(context: 't', before_retry: -> { resets += 1 }) do
+      calls += 1
+      raise ActiveRecord::Deadlocked if calls == 1
+      :done
+    end
+    assert_equal :done, result
+    assert_equal 1, resets
+    resets = 0
+    R.call(context: 't', before_retry: -> { resets += 1 }) { :first_try }
+    assert_equal 0, resets, 'no reset when nothing failed'
+  end
+
+  def test_before_retry_returning_false_stops_the_retry_and_keeps_the_original_error
+    enable!
+    calls = 0
+    assert_raises(ActiveRecord::Deadlocked) do
+      R.call(context: 't', before_retry: -> { false }) { calls += 1; raise ActiveRecord::Deadlocked }
+    end
+    assert_equal 1, calls, 'an unsafe reset must not be followed by a second attempt'
+  end
+
+  def test_before_retry_returning_nil_or_true_still_retries
+    enable!
+    [nil, true].each do |value|
+      calls = 0
+      R.call(context: 't', before_retry: -> { value }) { calls += 1; raise ActiveRecord::Deadlocked if calls == 1 }
+      assert_equal 2, calls
+    end
+  end
 end

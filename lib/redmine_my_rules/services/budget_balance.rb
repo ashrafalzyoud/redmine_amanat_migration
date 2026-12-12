@@ -20,7 +20,10 @@ module RedmineMyRules
       def self.evaluate(issue:, position:, observed_field:, fallback_scope:, budget_field: nil)
         # Serialize concurrent saves that draw on the same allocation before
         # anything is read, so two requests cannot both pass on a stale sum.
-        lock_position(position)
+        # Continue with the locked row, not the copy loaded before the lock: the
+        # allocation (454) it carries may have been changed while this request waited.
+        locked = lock_position(position)
+        position = locked if locked.respond_to?(:custom_field_value)
         new_amount = FinancialMath.decimal(issue.custom_field_value(observed_field))
         old_amount = issue.new_record? ? BigDecimal('0') : FinancialMath.decimal(issue.custom_value_for(observed_field)&.value_was)
         budget = reserve_amount(position)
@@ -35,13 +38,18 @@ module RedmineMyRules
       # transaction ends. Every caller locks the position first, so lock order
       # is consistent. Optional (budget_position_lock) until concurrency tests
       # pass on a staging copy; the cached path always locks on its own.
+      # The lock alone does not refresh a REPEATABLE READ snapshot taken earlier in
+      # the transaction: the uncached SUM below can still miss a concurrent commit
+      # (see IsolationGuard). The cached path reads locked rows directly, which are
+      # always current reads, and is not affected.
       def self.lock_position(position)
         return false unless position
         return false unless Configuration.setting('budget_position_lock').to_s == '1'
         return false unless Issue.connection.transaction_open?
 
-        Issue.lock.find(position.id)
-        true
+        locked = Issue.lock.find(position.id)
+        IsolationGuard.advise_once
+        locked || true
       end
 
       def self.reserve_amount(position)

@@ -101,4 +101,20 @@ class FinancialReportsTest < Minitest::Test
     assert_includes csv, "\"'=HYPERLINK"
     refute_match(/e[+-]?\d/i, csv.lines[1].split(',')[1..3].join)
   end
+  PositionIssue = Struct.new(:id, :parent_id)
+
+  def test_unlinked_flags_missing_reserve_parent_and_missing_item_relation
+    rows = [{ issue: PositionIssue.new(1, 900) }, { issue: PositionIssue.new(2, nil) },
+            { issue: PositionIssue.new(3, 900) }, { issue: PositionIssue.new(4, 777) }]
+    found = R.unlinked(rows, related_ids: [1, 2], reserve_ids: [900]).to_h { |f| [f[:row][:issue].id, f[:codes]] }
+    refute found.key?(1), 'parented by a reserve and related to an item is fine'
+    assert_equal %i[no_reserve_parent], found[2]
+    assert_equal %i[no_related_item], found[3]
+    assert_equal %i[no_reserve_parent no_related_item], found[4]
+  end
+
+  def test_unlinked_is_empty_when_everything_is_wired
+    rows = [{ issue: PositionIssue.new(1, 900) }]
+    assert_empty R.unlinked(rows, related_ids: [1], reserve_ids: [900])
+  end
 end
