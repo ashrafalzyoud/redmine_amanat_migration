@@ -18,6 +18,7 @@ namespace :redmine_my_rules do
       'tenders' => 'tenders',
       'advances' => 'advances',
       'direct_purchase' => 'direct_purchase',
+      'procurement' => 'procurement',
       'shared' => 'shared_rules'
     }
 

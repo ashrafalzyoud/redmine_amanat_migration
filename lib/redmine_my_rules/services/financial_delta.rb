@@ -33,16 +33,17 @@ module RedmineMyRules
       end
       def self.capture(issue)
         return unless Configuration.setting('financial_delta_updates').to_s == '1'
-        return unless issue.persisted? && issue.project&.module_enabled?('tenders')
+        return unless issue.persisted? && WorkflowRunner.financial_project?(issue.project)
         return unless Issue.connection.transaction_open?
         return if %w[project_id tracker_id parent_id status_id done_ratio].any? { |key| issue.public_send("#{key}_changed?") }
         tracker = issue.tracker_id.to_i
+        tender_module_enabled = issue.project.module_enabled?('tenders')
         company = nil
-        if tracker == Configuration.tender_tracker_id(:payment)
+        if tender_module_enabled && tracker == Configuration.tender_tracker_id(:payment)
           company = issue.parent
           return unless company && company.tracker_id.to_i == Configuration.tender_tracker_id(:company)
           source = company.parent
-        elsif tracker == Configuration.tender_tracker_id(:company)
+        elsif tender_module_enabled && tracker == Configuration.tender_tracker_id(:company)
           company = issue
           source = issue.parent
         else

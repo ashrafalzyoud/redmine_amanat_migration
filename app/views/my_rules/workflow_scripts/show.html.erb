@@ -1,0 +1,21 @@
+<h2><%= h @workflow.fetch('name') %></h2>
+<p><code dir="ltr"><%= h @path %></code></p>
+<p><%= link_to 'العودة إلى إعدادات الإضافة', plugin_settings_path(id: 'redmine_amanat_migration') %></p>
+<% if @error %><pre class="flash error"><%= h @error %></pre><% end %>
+<% if @editing && @record %>
+  <%= form_tag amanat_workflow_script_path, method: :post do %>
+    <%= hidden_field_tag :script, @path %>
+    <%= hidden_field_tag :revision, @revision %>
+    <p>يُطبّق الكود المحفوظ عند تشغيل القاعدة في المشاريع المفعّلة لها. يعمل السكربت بصلاحيات تطبيق Redmine.</p>
+    <label for="workflow-script-source">كود Ruby</label>
+    <%= text_area_tag :source, @source, id: 'workflow-script-source', dir: 'ltr', rows: 28, cols: 100, spellcheck: false, class: 'wiki-edit' %>
+    <p><%= submit_tag 'حفظ السكربت', class: 'button-positive' %></p>
+  <% end %>
+<% else %>
+  <% if @record %>
+    <p><%= link_to 'تعديل السكربت', amanat_workflow_script_path(script: @path, edit: 1), class: 'button' %></p>
+  <% else %>
+    <p>عرض فقط إلى أن تنتهي ترقية قاعدة بيانات الإضافة.</p>
+  <% end %>
+  <pre dir="ltr"><%= h @source %></pre>
+<% end %>

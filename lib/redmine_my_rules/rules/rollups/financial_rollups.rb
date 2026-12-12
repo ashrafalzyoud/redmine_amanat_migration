@@ -139,6 +139,12 @@ module RedmineMyRules
           rule ? configured_tender_rule(rule)[:trackers] : []
         end
 
+        def self.applicable_family_workflows(issue)
+          RULES.filter_map do |rule|
+            rule[:workflow] if matches?(issue, rule)
+          end
+        end
+
         def self.refresh_tender_observed_for_issue(issue, roles: nil)
           refresh_tender_observed(issue, roles: roles)
         end

@@ -18,7 +18,7 @@ class BootTest < Minitest::Test
   end
 
   def test_no_info_level_logging_inside_hot_paths
-    %w[services/tender_financial_refresh.rb services/project_assignee_router.rb patches/workflow_patch.rb].each do |file|
+    %w[services/tender_financial_refresh.rb patches/workflow_patch.rb].each do |file|
       src = File.read(File.join(PLUGIN_ROOT, 'lib/redmine_my_rules', file))
       refute_match(/log\(:info/, src, file)
     end

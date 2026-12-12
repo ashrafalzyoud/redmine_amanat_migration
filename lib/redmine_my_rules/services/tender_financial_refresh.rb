@@ -3,9 +3,9 @@
 module RedmineMyRules
   module Services
     # Recalculates the matching financial position and annual reserve after a
-    # settlement/trust item, tender company, or tender payment is saved.
+    # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.13.39-20261201'
+      BUILD_VERSION = '0.14.0.beta12-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze
@@ -14,9 +14,9 @@ module RedmineMyRules
         completed_steps = []
         tender_warning = nil
         return :no_project unless issue.project
-        return :not_applicable unless issue.project.module_enabled?('tenders')
+        return :not_applicable unless WorkflowRunner.financial_project?(issue.project)
 
-        unless refresh_trigger_tracker_ids.include?(issue.tracker_id.to_i)
+        unless supported_tracker?(issue)
           return :tracker_not_configured
         end
 
@@ -29,6 +29,8 @@ module RedmineMyRules
         end
         completed_steps << "#{source_label(issue)} ##{issue.id} محفوظ"
 
+        tracker = issue.tracker_id.to_i
+        family = non_tender_module(issue)
         trust_item = Configuration.tender_tracker_ids(:trust).include?(settlement_item.tracker_id.to_i)
         rule_name = trust_item ? 'مخصص سنوي الامانات' : 'مخصص سنوي للبنود'
         required_rollups = required_rollup_workflows(issue)
@@ -45,7 +47,7 @@ module RedmineMyRules
         log(:warn, "partial_rollup_rules issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} enabled=#{enabled_rollups.inspect} missing=#{missing_rollups.inspect}") unless missing_rollups.empty?
 
         log(:debug, "start source_issue_id=#{issue.id} source_tracker_id=#{issue.tracker_id} settlement_issue_id=#{settlement_item.id} project_id=#{issue.project_id} trust=#{trust_item} rule=#{rule_name.inspect} source_fields=#{source_financial_snapshot(issue).inspect} settlement_fields=#{source_financial_snapshot(settlement_item).inspect}")
-        if issue.tracker_id.to_i == Configuration.tender_tracker_id(:company)
+        if !family && tracker == Configuration.tender_tracker_id(:company)
           referral_result = refresh_company_referral(issue, settlement_item)
           log(:debug, "company_referral_rollup source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} result=#{referral_result.inspect}")
           if referral_result[:status] == :not_direct_child
@@ -55,7 +57,7 @@ module RedmineMyRules
             return :company_not_direct_child
           end
           completed_steps << "بند التسديد/الأمانات ##{settlement_item.id} (الإحالة والوفر) تم تحديثهما والتحقق منهما"
-        elsif issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment)
+        elsif !family && tracker == Configuration.tender_tracker_id(:payment)
           paid_workflow = 'طريقة احتساب مسدد العطاءات'
           paid_status = Configuration.id(:statuses, :paid)
           previous_status = issue.respond_to?(:status_id_before_last_save) ? issue.status_id_before_last_save.to_i : 0
@@ -82,8 +84,12 @@ module RedmineMyRules
           end
         end
 
-        selective_roles = issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment) && issue.instance_variable_get(Services::FinancialDelta::IVAR) && missing_rollups.empty? ? Services::FinancialDelta::PAYMENT_ROLES : nil
-        tender_rollup_result = Rules::Rollups::FinancialRollups.refresh_tender_observed_for_issue(settlement_item, roles: selective_roles)
+        selective_roles = !family && tracker == Configuration.tender_tracker_id(:payment) && issue.instance_variable_get(Services::FinancialDelta::IVAR) && missing_rollups.empty? ? Services::FinancialDelta::PAYMENT_ROLES : nil
+        tender_rollup_result = if tender_rollup_applicable?(settlement_item, require_parent: !family.nil?)
+                                 Rules::Rollups::FinancialRollups.refresh_tender_observed_for_issue(settlement_item, roles: selective_roles)
+                               else
+                                 { status: :not_applicable }
+                               end
         # Cheap tripwire: a payment-only change must never touch observed/referral/savings.
         log(:debug, "tender_rollup_roles source_issue_id=#{issue.id} roles=#{tender_rollup_result[:roles].inspect}")
         log(:debug, "tender_rollup source_issue_id=#{issue.id} settlement_issue_id=#{settlement_item.id} result=#{tender_rollup_result.inspect}")
@@ -202,13 +208,18 @@ module RedmineMyRules
       # resolves Tracker 184 using the same configured key as the normal refresh.
       # Capture the previous membership before changing or deleting a financial issue.
       def self.previous_membership(issue)
-        return unless issue.persisted? && issue.project&.module_enabled?('tenders')
+        return unless issue.persisted? && WorkflowRunner.financial_project?(issue.project)
+        # The old-branch rebuild below aggregates tender companies/payments.
+        # Advance and direct-purchase children use their own rollup rules.
+        return if non_tender_module(issue)
         return unless refresh_trigger_tracker_ids.include?(issue.tracker_id.to_i)
+        return unless supported_tracker?(issue)
         item = settlement_item_for(issue)
         return unless item
         position = financial_position_for(item)
         { tracker: issue.tracker_id, parent: issue.parent_id, item: item.id,
-          tender: item.parent_id, position: position&.id, reserve: position&.parent_id }
+          tender: tender_rollup_applicable?(item) ? item.parent_id : nil,
+          position: position&.id, reserve: position&.parent_id }
       end
 
       # Rebuild the old branch bottom-up, including empty child collections.
@@ -241,7 +252,7 @@ module RedmineMyRules
           totals[savings] = totals.fetch(referral).zero? ? BigDecimal('0') : own_observed - totals.fetch(referral)
           persist_issue_values(item.id, totals.transform_values { |v| v.round(3).to_s('F') })
         end
-        tender = Issue.find_by(id: context[:tender])
+        tender = Issue.find_by(id: context[:tender]) if context[:tender]
         if tender
           scope = Issue.where(parent_id: tender.id, tracker_id: item_trackers)
           totals = CustomValueSum.call_many(scope: scope, field_ids: [observed, referral, paid, unpaid, submitted])
@@ -265,16 +276,13 @@ module RedmineMyRules
       # Read-only diagnosis shown when a user opens an existing settlement/trust
       # issue. This reports the current links without creating or changing them.
       def self.diagnose(issue)
-        return unless issue.project
+        return unless WorkflowRunner.financial_project?(issue.project)
 
         trust_item = Configuration.tender_tracker_ids(:trust).include?(issue.tracker_id.to_i)
         role = trust_item ? :trust : :settlement
         return unless Configuration.tender_tracker_ids(role).include?(issue.tracker_id.to_i)
 
         rule_name = trust_item ? 'مخصص سنوي الامانات' : 'مخصص سنوي للبنود'
-        unless issue.project.module_enabled?('tenders')
-          return diagnosis(:module_disabled, 'وحدة العطاءات غير مفعّلة في هذا المشروع؛ لم يتم فحص التحديث المالي.', issue_id: issue.id, rule: rule_name)
-        end
         unless WorkflowRunner.enabled_for_workflow_name?(rule_name, issue)
           return diagnosis(:rule_disabled, 'قاعدة تحديث المخصص السنوي غير مفعّلة؛ لم يتم تحديث موقف مالي الإدارة أو المخصص السنوي.', issue_id: issue.id, rule: rule_name)
         end
@@ -330,10 +338,65 @@ module RedmineMyRules
       end
       private_class_method :refresh_trigger_tracker_ids
 
-      # Resolve a saved company/payment to its enclosing settlement or trust
+      def self.refresh_trigger?(issue)
+        WorkflowRunner.financial_project?(issue.project) && supported_tracker?(issue)
+      end
+
+      def self.supported_tracker?(issue)
+        tracker = issue.tracker_id.to_i
+        family = non_tender_module(issue)
+        return issue.project.module_enabled?(family) if family
+
+        if tender_child_tracker?(tracker)
+          return issue.project.module_enabled?('tenders')
+        end
+
+        refresh_trigger_tracker_ids.include?(tracker)
+      end
+      private_class_method :supported_tracker?
+
+      def self.tender_rollup_applicable?(settlement_item, require_parent: false)
+        return false unless settlement_item.project.module_enabled?('tenders')
+        return !require_parent unless settlement_item.parent_id
+
+        Configuration.tender_tracker_ids(:item).include?(settlement_item.parent&.tracker_id.to_i)
+      end
+      private_class_method :tender_rollup_applicable?
+
+      def self.non_tender_module(issue)
+        tracker = issue.tracker_id.to_i
+        return if tender_child_tracker?(tracker) && issue.project&.module_enabled?('tenders')
+
+        advance_trackers = %i[advance_work_item advance_company advance_receipt].map { |key| Configuration.id(:trackers, key) }
+        return 'advances' if advance_trackers.include?(tracker)
+        return 'direct_purchase' if tracker == Configuration.id(:trackers, :direct_purchase)
+      end
+      private_class_method :non_tender_module
+
+      def self.tender_child_tracker?(tracker)
+        [Configuration.tender_tracker_id(:company), Configuration.tender_tracker_id(:payment)].include?(tracker)
+      end
+      private_class_method :tender_child_tracker?
+
+      # Resolve a saved procurement child to its enclosing settlement or trust
       # item. The financial position belongs to that item, not to each leaf.
       def self.settlement_item_for(issue)
         settlement_tracker_ids = Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust)
+        tracker = issue.tracker_id.to_i
+        if non_tender_module(issue) && !settlement_tracker_ids.include?(tracker)
+          # Receipt rollups span receipt → advance → settlement. The other
+          # advance and direct-purchase rollups reach one parent.
+          levels = tracker == Configuration.id(:trackers, :advance_receipt) ? 2 : 1
+          settlement = issue
+          levels.times do
+            settlement = settlement.parent
+            return unless settlement && settlement.project_id == issue.project_id
+          end
+          return settlement if settlement_tracker_ids.include?(settlement.tracker_id.to_i)
+
+          return
+        end
+
         current = issue
         16.times do
           return current if settlement_tracker_ids.include?(current.tracker_id.to_i)
@@ -346,9 +409,12 @@ module RedmineMyRules
       private_class_method :settlement_item_for
 
       def self.required_rollup_workflows(issue)
-        if issue.tracker_id.to_i == Configuration.tender_tracker_id(:company)
+        return Rules::Rollups::FinancialRollups.applicable_family_workflows(issue) if non_tender_module(issue)
+
+        tracker = issue.tracker_id.to_i
+        if tracker == Configuration.tender_tracker_id(:company)
           ['طريقة احتساب احالة العطاء']
-        elsif issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment)
+        elsif tracker == Configuration.tender_tracker_id(:payment)
           workflows = ['طريقة مرفوع تسديد عطاءات']
           previous_status = issue.respond_to?(:status_id_before_last_save) ? issue.status_id_before_last_save.to_i : 0
           paid_status = Configuration.id(:statuses, :paid)
@@ -510,7 +576,12 @@ module RedmineMyRules
       private_class_method :summary_text
 
       def self.source_label(issue)
-        if issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment)
+        family = non_tender_module(issue)
+        if family == 'advances'
+          'بند السلفة'
+        elsif family == 'direct_purchase'
+          'بند الشراء المباشر'
+        elsif issue.tracker_id.to_i == Configuration.tender_tracker_id(:payment)
           'الدفعة'
         elsif issue.tracker_id.to_i == Configuration.tender_tracker_id(:company)
           'الشركة'

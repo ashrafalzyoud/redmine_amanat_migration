@@ -2,190 +2,245 @@
 
 require_relative 'test_helper'
 
+class User
+  class << self
+    attr_accessor :current
+  end
+end
+
 class AssigneeMappingTest < Minitest::Test
   SCRIPT_PATH = File.join(PLUGIN_ROOT, 'workflows/shared/before_save/018_الحالة_والمحال_اليه_النهائي_before_save.rb')
-  ROUTER = RedmineMyRules::Services::ProjectAssigneeRouter
 
-  class FakeErrors
-    attr_reader :messages
+  Actor = Struct.new(:id, :group_ids, :roles, :admin, :logged) do
+    def roles_for_project(_project) = roles
+    def admin? = admin
+    def logged? = logged
+  end
 
-    def initialize
-      @messages = []
-    end
-
-    def add(_attribute, message)
-      @messages << message
-    end
-
-    def full_messages
-      messages
+  Role = Struct.new(:issues_visibility, :visible_trackers) do
+    def permissions_tracker?(permission, tracker)
+      permission == :view_issues && visible_trackers.include?(tracker)
     end
   end
 
-  class FakeProject
-    def initialize(tenders: false, group_id: nil)
-      @tenders = tenders
-      @group_id = group_id
-    end
-
-    def module_enabled?(name)
-      name == 'tenders' && @tenders
-    end
-
-    def custom_field_value(field_id)
-      field_id.to_i == 602 ? @group_id : nil
+  class FakeErrors < Array
+    def add(_attribute, message)
+      self << message
     end
   end
 
   class FakeIssue
-    attr_accessor :status_id, :tracker_id, :assigned_to_id, :project, :project_id
-    attr_reader :id, :errors
+    attr_accessor :assigned_to_id
+    attr_reader :id, :status_id, :tracker_id, :project, :errors
 
-    def initialize(status:, tracker: 1, fields: {}, assigned_to: nil, project: FakeProject.new)
-      @id = 12_345
+    def initialize(status:, tracker: 1, fields: {}, assigned_to: nil, new_record: true, saved_assignee: nil, id: 17)
+      @id = id
       @status_id = status
       @tracker_id = tracker
-      @fields = fields.transform_keys(&:to_i)
+      @fields = fields
       @assigned_to_id = assigned_to
-      @project = project
-      @project_id = 321
+      @project = Object.new
       @errors = FakeErrors.new
-      @issue = self
+      @new_record = new_record
+      @saved_assignee = saved_assignee
     end
 
-    def custom_field_value(field_id)
-      @fields[field_id.to_i]
+    def new_record? = @new_record
+    def tracker = tracker_id
+    def custom_field_value(field_id) = @fields[field_id]
+
+    def attribute_in_database(name)
+      @saved_assignee if name == 'assigned_to_id'
     end
   end
 
-  def run_rule(issue)
-    source = File.read(SCRIPT_PATH, encoding: 'UTF-8')
-    RedmineMyRules::WorkflowRunner.send(:execute_script, issue, source, SCRIPT_PATH)
+  def teardown
+    User.current = nil
   end
 
-  # Avoid the optional minitest/mock gem, which is not installed on every
-  # Redmine server. Restore the original singleton method even if an assertion
-  # fails, so stubs cannot leak into later tests.
-  def with_router_stub(method_name, replacement)
-    original = ROUTER.method(method_name)
-    ROUTER.define_singleton_method(method_name, &replacement)
-    yield
-  ensure
-    ROUTER.define_singleton_method(method_name, original) if original
+  def run_rule(issue, path = SCRIPT_PATH)
+    source = File.read(path, encoding: 'UTF-8')
+    RedmineMyRules::WorkflowRunner.send(:execute_script, issue, source, path)
   end
 
-  def test_field_12_mappings_are_fixed_for_general_statuses_including_tender_projects
+  def test_field_12_mapping_across_statuses_and_trackers
     expected = { '25' => 59, '26' => 60, '24' => 58, '23' => 57, '539' => 236 }
-    statuses = [4, 5, 56, 54, 43, 26, 31, 18, 19, 20, 21, 22]
+    statuses = [4, 5, 56, 54, 43, 26, 31, 18, 19, 20, 21, 22, 41]
+    checks = statuses.map { |status| [status, 1] }
+    checks.concat((9..17).to_a.product([123, 124, 232, 233, 234, 235]))
 
-    statuses.each do |status|
-      expected.each do |option, user_id|
-        [false, true].each do |tenders_enabled|
-          group_id = 34 if tenders_enabled
-          issue = FakeIssue.new(status: status, fields: { 12 => option }, project: FakeProject.new(tenders: tenders_enabled, group_id: group_id))
-          run_rule(issue)
-          assert_equal user_id, issue.assigned_to_id, "status=#{status}, tenders=#{tenders_enabled}, field 12 option=#{option}"
-        end
+    checks.each do |status, tracker|
+      expected.each do |value, assignee|
+        issue = FakeIssue.new(status: status, tracker: tracker, fields: { 12 => value })
+        run_rule(issue, tracker == 1 ? SCRIPT_PATH : procurement_path)
+        assert_equal assignee, issue.assigned_to_id, "status=#{status}, tracker=#{tracker}, field=#{value}"
       end
     end
   end
 
-  def test_tracker_121_and_122_keep_their_fixed_assignments
+  def test_trackers_121_and_122_keep_fixed_assignments
     (9..17).each do |status|
-      [[121, 70], [122, 69]].each do |tracker, user_id|
-        issue = FakeIssue.new(status: status, tracker: tracker)
-        run_rule(issue)
-        assert_equal user_id, issue.assigned_to_id, "status=#{status}, tracker=#{tracker}"
+      { 121 => 70, 122 => 69 }.each do |tracker, assignee|
+        issue = FakeIssue.new(status: status, tracker: tracker, fields: { 12 => '539' })
+        run_rule(issue, procurement_path)
+        assert_equal assignee, issue.assigned_to_id
       end
     end
   end
 
-  def test_tracker_123_family_maps_only_the_four_supported_field_12_options
-    expected = { '25' => 59, '26' => 60, '24' => 58, '23' => 57 }
-    trackers = [123, 124, 232, 233, 234, 235]
-
-    (9..17).each do |status|
-      trackers.each do |tracker|
-        expected.each do |option, user_id|
-          issue = FakeIssue.new(status: status, tracker: tracker, fields: { 12 => option })
-          run_rule(issue)
-          assert_equal user_id, issue.assigned_to_id, "status=#{status}, tracker=#{tracker}, option=#{option}"
-        end
-
-        unsupported = FakeIssue.new(status: status, tracker: tracker, fields: { 12 => '539' })
-        run_rule(unsupported)
-        assert_nil unsupported.assigned_to_id, "status=#{status}, tracker=#{tracker}, option=539"
-      end
-    end
+  def procurement_path
+    rule = RedmineMyRules::WorkflowRunner::MANIFEST.find { |entry| entry['key'] == '018_procurement_assignment' }
+    File.join(PLUGIN_ROOT, rule.fetch('events').fetch('before_save'))
   end
 
-  def test_tracker_123_family_keeps_fixed_mappings_in_tender_projects
-    expected = { '25' => 59, '26' => 60, '24' => 58, '23' => 57 }
-    trackers = [123, 124, 232, 233, 234, 235]
+  def test_procurement_skips_status_41_and_shared_skips_procurement_mapping
+    tender = FakeIssue.new(status: 41, tracker: 121, fields: { 10 => '18', 12 => '539' })
+    run_rule(tender, procurement_path)
+    assert_nil tender.assigned_to_id
 
-    trackers.each do |tracker|
-      expected.each do |option, user_id|
-        issue = FakeIssue.new(status: 9, tracker: tracker, fields: { 12 => option }, project: FakeProject.new(tenders: true))
-        run_rule(issue)
-        assert_equal user_id, issue.assigned_to_id, "tender tracker=#{tracker}, field 12 option=#{option}"
-      end
-    end
+    shared = FakeIssue.new(status: 9, tracker: 121, fields: { 12 => '539' })
+    run_rule(shared)
+    assert_nil shared.assigned_to_id
   end
 
-  def test_status_41_prioritizes_custom_field_10_then_routes_field_12
-    assert_assignment = lambda do |field_10, field_12, expected|
-      issue = FakeIssue.new(status: 41, fields: { 10 => field_10, 12 => field_12 })
+  def test_assignment_rules_are_mutually_exclusive_in_a_mixed_project
+    settings = RedmineMyRules::ProjectRuleSettings
+    runner = RedmineMyRules::WorkflowRunner
+    shared, procurement = settings::ASSIGNMENT_KEYS.map { |key| runner::MANIFEST.find { |rule| rule['key'] == key } }
+    project = Struct.new(:id, :modules) { def module_enabled?(name) = modules.include?(name) }.new(11, %w[procurement shared_rules])
+    issue = Struct.new(:project, :tracker_id).new(project, 121)
+    settings.replace_data('project_rules' => { '11' => settings::ASSIGNMENT_KEYS })
+
+    refute runner.send(:enabled_for_project?, shared, issue)
+    assert runner.send(:enabled_for_project?, procurement, issue)
+    project.modules = ['procurement']
+    assert runner.send(:enabled_for_project?, procurement, issue)
+    project.modules = %w[procurement shared_rules]
+    issue.tracker_id = 128
+    assert runner.send(:enabled_for_project?, shared, issue)
+    refute runner.send(:enabled_for_project?, procurement, issue)
+
+    issue.tracker_id = 121
+    path = procurement.fetch('events').fetch('before_save')
+    Setting.plugin_redmine_amanat_migration = { 'workflow_script_topics' => { runner.settings_path(path) => 'tenders' } }
+    assert_equal 'tenders', runner.script_topic(procurement, path)
+    refute runner.send(:enabled_for_project?, procurement, issue, topic: 'tenders')
+    assert runner.send(:enabled_for_project?, shared, issue)
+    project.modules << 'tenders'
+    assert runner.send(:enabled_for_project?, procurement, issue, topic: 'tenders')
+    refute runner.send(:enabled_for_project?, shared, issue)
+  ensure
+    reset_settings!
+  end
+
+  def test_status_41_prioritizes_field_10_over_field_12
+    { '18' => 70, '19' => 69 }.each do |value, assignee|
+      issue = FakeIssue.new(status: 41, fields: { 10 => value, 12 => '539' })
       run_rule(issue)
-      assert_equal expected, issue.assigned_to_id, "field_10=#{field_10}, field_12=#{field_12}"
+      assert_equal assignee, issue.assigned_to_id
     end
-
-    assert_assignment.call('18', '25', 70)
-    assert_assignment.call('19', '26', 69)
-    assert_assignment.call('20', '25', 59)
-    assert_assignment.call('20', '26', 60)
-    assert_assignment.call('20', '24', 58)
-    assert_assignment.call('20', '23', 57)
-    issue = FakeIssue.new(status: 41, fields: { 10 => '20', 12 => '539' })
-    run_rule(issue)
-    assert_nil issue.assigned_to_id, "field_10=20, field_12=539"
-
-    tender_project = FakeProject.new(tenders: true)
-    issue = FakeIssue.new(status: 41, fields: { 10 => '20', 12 => '25' }, project: tender_project)
-    run_rule(issue)
-    assert_equal 59, issue.assigned_to_id
   end
 
-  def test_remaining_fixed_status_assignments_are_preserved
+  def test_fixed_status_assignments_and_unknown_field_value
     expected = { 6 => 70, 55 => 69, 2 => 56, 32 => 61, 44 => 62, 36 => 63,
                  45 => 72, 46 => 65, 47 => 64, 37 => 66, 38 => 67, 39 => 68, 69 => 241 }
-
-    expected.each do |status, user_id|
+    expected.each do |status, assignee|
       issue = FakeIssue.new(status: status)
       run_rule(issue)
-      assert_equal user_id, issue.assigned_to_id, "status=#{status}"
+      assert_equal assignee, issue.assigned_to_id
+    end
+
+    issue = FakeIssue.new(status: 4, fields: { 12 => '999' }, assigned_to: 25)
+    run_rule(issue)
+    assert_equal 25, issue.assigned_to_id
+  end
+
+  def test_manual_status_preserves_an_allowed_assignee_and_rejects_other_assignees
+    valid = FakeIssue.new(status: 239, assigned_to: 25)
+    invalid = FakeIssue.new(status: 239, assigned_to: 999)
+
+    run_rule(valid)
+    run_rule(invalid)
+
+    assert_equal 25, valid.assigned_to_id
+    assert_empty valid.errors
+    assert_equal ['يرجى اختيار الإدارة المعنية كمحال إليه.'], invalid.errors
+  end
+
+  def test_saved_assignee_and_group_member_can_route_an_existing_issue
+    [[305, []], [999, [305]]].each do |id, groups|
+      User.current = Actor.new(id, groups, [], false, true)
+      issue = FakeIssue.new(status: 6, new_record: false, assigned_to: 25, saved_assignee: 305)
+
+      run_rule(issue)
+
+      assert_equal 70, issue.assigned_to_id
+      assert_empty issue.errors
     end
   end
 
-  def test_blank_602_falls_back_to_the_old_assignee_allowlist
-    issue = FakeIssue.new(status: 239, assigned_to: 25, project: FakeProject.new(tenders: true))
+  def test_changing_assignment_does_not_grant_permission_to_edit
+    User.current = Actor.new(25, [], [Role.new('all', [999])], false, true)
+    issue = FakeIssue.new(status: 6, tracker: 121, new_record: false, assigned_to: 25, saved_assignee: 305)
 
     run_rule(issue)
 
     assert_equal 25, issue.assigned_to_id
-    assert_empty issue.errors.full_messages
+    refute_empty issue.errors
   end
 
-  def test_filled_602_selects_the_group_assignment_path
-    project = FakeProject.new(tenders: true, group_id: 34)
-    issue = FakeIssue.new(status: 239, assigned_to: 25, project: project)
+  def test_tracker_visibility_all_allows_an_editor_who_is_not_assigned
+    User.current = Actor.new(25, [], [Role.new('all', [121])], false, true)
+    issue = FakeIssue.new(status: 6, tracker: 121, new_record: false, saved_assignee: 305)
 
-    with_router_stub(:project_group_configured?, ->(_project) { true }) do
-      with_router_stub(:assign_from_project_group_id, ->(target) { target.assigned_to_id = 34; true }) do
-        run_rule(issue)
+    run_rule(issue)
+
+    assert_equal 70, issue.assigned_to_id
+    assert_empty issue.errors
+  end
+
+  def test_admin_bypasses_saved_assignment_guard
+    User.current = Actor.new(25, [], [], true, true)
+    issue = FakeIssue.new(status: 6, new_record: false, saved_assignee: 305)
+
+    run_rule(issue)
+
+    assert_equal 70, issue.assigned_to_id
+    assert_empty issue.errors
+  end
+
+  def test_existing_workflow_can_update_a_different_issue_without_granting_edit_permission
+    User.current = Actor.new(25, [], [], false, true)
+    parent = FakeIssue.new(status: 6, new_record: false, saved_assignee: 305)
+    workflow_context = Struct.new(:run_parent_rule).new(-> { run_rule(parent) })
+
+    RedmineMyRules::WorkflowRunner.send(:execute_script, workflow_context, 'run_parent_rule.call', __FILE__)
+
+    assert_equal 70, parent.assigned_to_id
+    assert_empty parent.errors
+    run_rule(parent)
+    refute_empty parent.errors
+  end
+
+  def test_redmine_derived_parent_save_exempts_only_the_record_being_recalculated
+    User.current = Actor.new(25, [], [], false, true)
+    parent = FakeIssue.new(status: 6, new_record: false, saved_assignee: 305)
+    unrelated = FakeIssue.new(status: 6, new_record: false, saved_assignee: 305, id: 18)
+    native_model = Class.new do
+      def recalculate_attributes_for(_issue_id)
+        yield
       end
     end
+    native_model.prepend RedmineMyRules::Patches::IssueCallbacksPatch
 
-    assert_equal 34, issue.assigned_to_id
-    assert_empty issue.errors.full_messages
+    native_model.new.send(:recalculate_attributes_for, parent.id) do
+      run_rule(parent)
+      run_rule(unrelated)
+    end
+
+    assert_empty parent.errors
+    refute_empty unrelated.errors
+    run_rule(parent)
+    refute_empty parent.errors
   end
 end

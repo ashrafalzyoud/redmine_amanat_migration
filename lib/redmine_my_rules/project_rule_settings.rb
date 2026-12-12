@@ -3,6 +3,11 @@
 module RedmineMyRules
   class ProjectRuleSettings
     DATA_SETTING_NAME = 'plugin_redmine_my_rules_data'.freeze
+    UNIFIED_ASSIGNMENT_KEY = '018_85c4d3e2'.freeze
+    PROCUREMENT_ASSIGNMENT_KEY = '018_procurement_assignment'.freeze
+    ASSIGNMENT_KEYS = [UNIFIED_ASSIGNMENT_KEY, PROCUREMENT_ASSIGNMENT_KEY].freeze
+    LEGACY_WATCHER_KEY = '015_0e7f3c5c'.freeze
+    LEGACY_AUTO_WATCHER_KEY = '048_9ed78940'.freeze
     DEFAULT_WORKFLOW_KEYS = %w[
       001_25dcbc16
       002_11aaf323
@@ -12,9 +17,9 @@ module RedmineMyRules
       007_f94dca7e
       008_eaa55223
       014_a349c458
-      015_0e7f3c5c
       017_3d39a345
       018_85c4d3e2
+      018_procurement_assignment
       022_c7f85b14
       030_64a240e2
       031_ff213621
@@ -25,7 +30,7 @@ module RedmineMyRules
       042_040ffd59
       043_a90a0563
       044_ee31fe5f
-      048_9ed78940
+      044_procurement_cancellation
       141_a81b92e1
       144_1ddb1e65
       148_7e688ea8
@@ -136,18 +141,31 @@ module RedmineMyRules
                      else
                        DEFAULT_WORKFLOW_KEYS
                      end
-          Array(selected).map(&:to_s).freeze
+          normalize_keys(selected).freeze
         end
+      end
+
+      def normalize_keys(keys)
+        Array(keys).map do |value|
+          key = value.to_s
+          [LEGACY_WATCHER_KEY, LEGACY_AUTO_WATCHER_KEY].include?(key) ? UNIFIED_ASSIGNMENT_KEY : key
+        end.uniq
       end
 
       def enabled?(project_id, workflow_key)
         selected_keys(project_id).include?(workflow_key.to_s)
       end
 
+      def explicit_selection?(project_id)
+        settings = data
+        projects = settings['project_rules'] || settings[:project_rules] || {}
+        projects.key?(project_id.to_s) || projects.key?(project_id.to_i)
+      end
+
       def save(project_id, workflow_keys, user_id: nil, note: nil)
         settings = data.deep_dup
         settings['project_rules'] ||= {}
-        keys = workflow_keys.map(&:to_s).uniq
+        keys = normalize_keys(workflow_keys)
         if settings['project_rules'][project_id.to_s] != keys
           Services::RuleSettingsTransfer.record_history(settings, project_id, keys, user_id: user_id, note: note)
         end

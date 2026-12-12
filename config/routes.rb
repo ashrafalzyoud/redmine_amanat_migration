@@ -17,6 +17,9 @@ RedmineApp::Application.routes.draw do
   post 'admin/amanat_migration/rules/rollback', to: 'my_rules/rules_manager#rollback', as: :amanat_rules_rollback
   post 'admin/amanat_migration/rules/simulate', to: 'my_rules/rules_manager#simulate', as: :amanat_rules_simulate
 
+  get 'admin/amanat_migration/workflow_script', to: 'my_rules/workflow_scripts#show', as: :amanat_workflow_script
+  post 'admin/amanat_migration/workflow_script', to: 'my_rules/workflow_scripts#update'
+
   # Project-level Amanat workspace
   get 'projects/:project_id/amanat_migration/entry',
       to: 'amanat_migrations#project_entry', as: :project_amanat_entry

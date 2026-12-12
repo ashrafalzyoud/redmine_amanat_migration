@@ -2,6 +2,21 @@
 
 module RedmineMyRules
   module Patches
+    module IssueCallbacksPatch
+      private
+
+      # A child save can make Redmine save the parent to update derived fields.
+      def recalculate_attributes_for(issue_id)
+        WorkflowRunner.with_recalculated_parent(issue_id) { super }
+      end
+
+      def auto_watcher?(user)
+        return false if @redmine_my_rules_watchers_managed && !user.admin?
+
+        super
+      end
+    end
+
     module IssuePatch
       def self.included(base)
         base.before_validation :redmine_my_rules_validate_advance_receipt

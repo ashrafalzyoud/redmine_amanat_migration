@@ -31,7 +31,6 @@ fields:
   trust_annual_bucket: 564
   trust_budget_reserve: 536
   trust_budget_subnumber: 537
-  responsible_department_group_project: 602
   reserve_amount: 454
   remaining_budget: 468
   advance_value: 569

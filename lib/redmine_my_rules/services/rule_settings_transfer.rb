@@ -17,7 +17,8 @@ module RedmineMyRules
       Result = Struct.new(:data, :applied, :ignored, keyword_init: true)
 
       def self.project_rules(data, project_id)
-        (data['project_rules'] || {})[project_id.to_s]
+        selected = (data['project_rules'] || {})[project_id.to_s]
+        ProjectRuleSettings.normalize_keys(selected) unless selected.nil?
       end
 
       # nil project_ids = every project that has an explicit selection.
@@ -25,7 +26,7 @@ module RedmineMyRules
         rules = (data['project_rules'] || {}).select { |id, _| project_ids.nil? || project_ids.map(&:to_s).include?(id.to_s) }
         payload = {
           'format' => FORMAT, 'version' => FORMAT_VERSION, 'exported_at' => Time.now.utc.iso8601,
-          'project_rules' => rules.transform_values { |keys| Array(keys).map(&:to_s) & valid_keys },
+          'project_rules' => rules.transform_values { |keys| ProjectRuleSettings.normalize_keys(keys) & valid_keys },
           'rule_order' => data['rule_order'] || {},
           'rule_options' => data['rule_options'] || {}
         }
@@ -43,8 +44,9 @@ module RedmineMyRules
         incoming = (parsed['project_rules'] || {}).each_with_object({}) do |(id, keys), out|
           raise ArgumentError, "رقم مشروع غير صالح: #{id}" unless id.to_s.match?(/\A\d+\z/)
 
-          Array(keys).map(&:to_s).each { |key| ignored << key unless valid_keys.include?(key) }
-          out[id.to_s] = Array(keys).map(&:to_s).uniq & valid_keys
+          selected = ProjectRuleSettings.normalize_keys(keys)
+          ignored.concat(selected - valid_keys)
+          out[id.to_s] = selected & valid_keys
         end
         copy = deep_copy(data)
         copy['project_rules'] = mode == :replace ? {} : (copy['project_rules'] || {})
@@ -103,7 +105,7 @@ module RedmineMyRules
         record_history(copy, project_id, entry['keys'], user_id: user_id, note: "تراجع عن تعديل #{entry['at']}")
         if entry['explicit']
           copy['project_rules'] ||= {}
-          copy['project_rules'][project_id.to_s] = Array(entry['keys'])
+          copy['project_rules'][project_id.to_s] = ProjectRuleSettings.normalize_keys(entry['keys'])
         else
           (copy['project_rules'] || {}).delete(project_id.to_s)
         end

@@ -124,8 +124,9 @@ module MyRules
 
     def all_infos
       runner = RedmineMyRules::WorkflowRunner
+      overrides = runner.script_overrides
       Analysis.infos(runner::MANIFEST,
-                     read_source: ->(path) { runner::SCRIPT_SOURCES.fetch(File.join(runner::ROOT, path), '') },
+                     read_source: ->(path) { runner.effective_source(path, overrides: overrides) },
                      topic_for: ->(workflow, path) { runner.script_topic(workflow, path) })
     end
 

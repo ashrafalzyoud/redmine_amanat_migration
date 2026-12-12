@@ -20,16 +20,16 @@
 <% picker = ->(key, values, empty_label = '— اكتشاف تلقائي —') { select_tag "settings[#{key}]", options_for_select([[empty_label, '']] + values, configs[key].to_s), id: "amanat-#{key}", class: 'amanat-input' } %>
 <% input = ->(key, placeholder = '') { text_field_tag "settings[#{key}]", configs[key], id: "amanat-#{key}", class: 'amanat-input', placeholder: placeholder } %>
 <% toggle = ->(key) { safe_join([hidden_field_tag("settings[#{key}]", '0'), check_box_tag("settings[#{key}]", '1', configs[key].to_s == '1', id: "amanat-#{key}", class: 'amanat-toggle-input')]) } %>
-<% workflow_topics = { 'tenders' => 'العطاءات', 'advances' => 'السلف', 'direct_purchase' => 'الشراء المباشر', 'shared' => 'المشترك' } %>
-<% saved_workflow_topics = configs['workflow_script_topics'].is_a?(Hash) ? configs['workflow_script_topics'] : {} %>
-<% saved_workflow_enabled = configs['workflow_script_enabled'].is_a?(Hash) ? configs['workflow_script_enabled'] : {} %>
+<% workflow_topics = { 'tenders' => 'العطاءات', 'advances' => 'السلف', 'direct_purchase' => 'الشراء المباشر', 'procurement' => 'المشتريات', 'shared' => 'المشترك' } %>
 <% workflow_scripts = RedmineMyRules::WorkflowRunner::MANIFEST.flat_map do |workflow| %>
-  <% workflow.fetch('events', {}).map do |event, path| %>
-    <% path = RedmineMyRules::WorkflowRunner.settings_path(path) %>
-    <% category = saved_workflow_topics[path] || workflow.fetch('topic', 'shared') %>
-    <% category = workflow.fetch('topic', 'shared') unless workflow_topics.key?(category.to_s) %>
-    <% enabled = saved_workflow_enabled.key?(path) ? saved_workflow_enabled[path].to_s == '1' : RedmineMyRules::ProjectRuleSettings::DEFAULT_WORKFLOW_KEYS.include?(workflow.fetch('key')) %>
-    <% { workflow: workflow, event: event, path: path, category: category.to_s, enabled: enabled } %>
+  <% events = workflow.fetch('events', {}) %>
+  <% rows = RedmineMyRules::ProjectRuleSettings::ASSIGNMENT_KEYS.include?(workflow.fetch('key')) ? events.take(1) : events %>
+  <% rows.map do |event, path| %>
+    <% event = events.keys.join(' / ') if rows.is_a?(Array) %>
+    <% stored_path = RedmineMyRules::WorkflowRunner.settings_path(path) %>
+    <% category = RedmineMyRules::WorkflowRunner.script_topic(workflow, path) %>
+    <% enabled = RedmineMyRules::WorkflowRunner.script_enabled?(workflow, path) %>
+    <% { workflow: workflow, event: event, path: stored_path, source_paths: rows.is_a?(Array) ? events.values : [path], category: category.to_s, enabled: enabled } %>
   <% end %>
 <% end %>
 <%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %>
@@ -253,14 +253,19 @@
         <p>ملفات الأحداث وعددها <%= workflow_scripts.length %>. اختر القسم لكل سكربت، وحدد مربع التفعيل لتشغيله. تبقى اختيارات المشروع ووحداته مطلوبة أيضاً.</p>
       </div>
     </div>
-    <% workflow_topics.each do |topic, topic_label| %>
+    <% workflow_sections = workflow_scripts.group_by { |script| script[:enabled] ? script[:category] : 'inactive' } %>
+    <% workflow_topics.merge('inactive' => 'السكربتات غير المفعّلة').each do |topic, topic_label| %>
+      <% scripts = workflow_sections.fetch(topic, []) %>
       <div class="amanat-workflow-topic" data-workflow-topic-panel="<%= topic %>">
-        <h4><%= h topic_label %> <span class="description" data-workflow-topic-count>(<%= workflow_scripts.count { |script| script[:category] == topic } %>)</span></h4>
+        <h4><%= h topic_label %> <span class="description" data-workflow-topic-count>(<%= scripts.size %>)</span></h4>
+        <% if topic == 'inactive' %>
+          <p>هذه السكربتات معطّلة في الإضافة ولا ينفّذها My Rules. اضغط اسم السكربت لمراجعة الكود أو نسخه إلى Custom Workflows، واختر الحدث المطابق عند نقله.</p>
+        <% end %>
         <div class="amanat-workflow-script-scroll">
           <table class="list amanat-workflow-script-table">
             <thead><tr><th>تفعيل</th><th>اسم السكربت</th><th>القاعدة والحدث</th><th>القسم</th></tr></thead>
             <tbody id="amanat-workflow-scripts-<%= topic %>">
-              <% workflow_scripts.select { |script| script[:category] == topic }.each do |script| %>
+              <% scripts.each do |script| %>
                 <% workflow = script[:workflow] %>
                 <% path = script[:path] %>
                 <tr data-workflow-script-row>
@@ -268,7 +273,11 @@
                     <%= hidden_field_tag "settings[workflow_script_enabled][#{path}]", '0' %>
                     <%= check_box_tag "settings[workflow_script_enabled][#{path}]", '1', script[:enabled], class: 'amanat-workflow-script-toggle', aria: { label: "تفعيل #{path}" } %>
                   </td>
-                  <td><code dir="ltr"><%= h path %></code></td>
+                  <td>
+                    <% script[:source_paths].each do |source_path| %>
+                      <div dir="ltr"><%= link_to File.basename(source_path), amanat_workflow_script_path(script: source_path), class: 'amanat-workflow-source-link' %></div>
+                    <% end %>
+                  </td>
                   <td><strong><%= h workflow.fetch('name') %></strong><br><span class="description"><%= h script[:event] %> · المفتاح <%= h workflow.fetch('key') %></span></td>
                   <td><%= select_tag "settings[workflow_script_topics][#{path}]", options_for_select(workflow_topics.to_a.map { |key, label| [label, key] }, script[:category]), class: 'amanat-input amanat-workflow-topic-select', data: { workflow_topic_select: true } %></td>
                 </tr>
@@ -281,17 +290,23 @@
     <p class="amanat-callout">التصنيف يحدد وحدة المشروع التي تسمح بتشغيل السكربت. إلغاء تفعيله يمنع تشغيله حتى لو كان مختاراً في إعدادات المشروع. الافتراضي هو السكربتات التابعة للقواعد الـ25 المختارة حالياً.</p>
   </section>
   <%= javascript_tag do %>
-    document.querySelectorAll('[data-workflow-topic-select]').forEach(function (select) {
-      select.addEventListener('change', function () {
-        var row = select.closest('[data-workflow-script-row]');
-        var target = document.getElementById('amanat-workflow-scripts-' + select.value);
-        if (row && target) target.appendChild(row);
+    document.querySelectorAll('[data-workflow-script-row]').forEach(function (row) {
+      var select = row.querySelector('[data-workflow-topic-select]');
+      var toggle = row.querySelector('.amanat-workflow-script-toggle');
+
+      function moveRow() {
+        var topic = toggle.checked ? select.value : 'inactive';
+        var target = document.getElementById('amanat-workflow-scripts-' + topic);
+        if (target && row.parentNode !== target) target.appendChild(row);
         document.querySelectorAll('[data-workflow-topic-panel]').forEach(function (panel) {
           var body = panel.querySelector('tbody');
           var count = panel.querySelector('[data-workflow-topic-count]');
           if (body && count) count.textContent = '(' + body.querySelectorAll('[data-workflow-script-row]').length + ')';
         });
-      });
+      }
+
+      select.addEventListener('change', moveRow);
+      toggle.addEventListener('change', moveRow);
     });
   <% end %>
 

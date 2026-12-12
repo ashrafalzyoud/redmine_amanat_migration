@@ -9,7 +9,7 @@ module RedmineMyRules
         return tabs unless project
         return tabs unless User.current.allowed_to?(:manage_project, project)
 
-        enabled = %w[tenders advances direct_purchase shared_rules].any? do |module_name|
+        enabled = %w[tenders advances direct_purchase procurement shared_rules].any? do |module_name|
           project.module_enabled?(module_name)
         end
         return tabs unless enabled
@@ -22,7 +22,7 @@ module RedmineMyRules
           label: 'شروط سير العمل',
           url: { tab: 'redmine_my_rules' }
         }
-        Rails.logger.debug("[redmine_my_rules][project_settings] tab_added project_id=#{project.id} modules=#{%w[tenders advances direct_purchase shared_rules].select { |name| project.module_enabled?(name) }.inspect}")
+        Rails.logger.debug("[redmine_my_rules][project_settings] tab_added project_id=#{project.id} modules=#{%w[tenders advances direct_purchase procurement shared_rules].select { |name| project.module_enabled?(name) }.inspect}")
         tabs
       end
     end

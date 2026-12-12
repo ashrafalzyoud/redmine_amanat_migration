@@ -32,7 +32,7 @@ module RedmineMyRules
         @redmine_previous_membership = nil
         if is_a?(Issue) && persisted? &&
            (%w[parent_id project_id tracker_id].any? { |key| public_send("#{key}_changed?") } ||
-            (project&.module_enabled?('tenders') && Services::FinancialDelta.budget_key_changed?(self)))
+            (WorkflowRunner.financial_project?(project) && Services::FinancialDelta.budget_key_changed?(self)))
           old = Issue.find(id)
           @redmine_previous_membership = Services::TenderFinancialRefresh.previous_membership(old)
         end
@@ -105,7 +105,7 @@ module RedmineMyRules
         project = self.project
         return unless project
 
-        modules = %w[tenders advances direct_purchase shared_rules].select { |name| project.module_enabled?(name) }
+        modules = %w[tenders advances direct_purchase procurement shared_rules].select { |name| project.module_enabled?(name) }
         return if modules.empty?
 
         Rails.logger.info("[redmine_my_rules] issue ##{id || 'new'} after_save: ran #{instance_variable_get(:@redmine_my_rules_last_run_count).to_i} rule(s) in #{@redmine_my_rules_ms.values.sum}ms (before=#{@redmine_my_rules_ms[:before]} after=#{@redmine_my_rules_ms[:after]} refresh=#{@redmine_my_rules_ms[:refresh]}) financial_refresh=#{result.inspect}")
@@ -118,7 +118,7 @@ module RedmineMyRules
         project = self.project
         return unless project
 
-        modules = %w[tenders advances direct_purchase shared_rules].select { |name| project.module_enabled?(name) }
+        modules = %w[tenders advances direct_purchase procurement shared_rules].select { |name| project.module_enabled?(name) }
         return if modules.empty?
 
         selected = ProjectRuleSettings.selected_keys(project_id)

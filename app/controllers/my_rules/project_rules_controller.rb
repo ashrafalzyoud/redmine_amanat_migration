@@ -9,6 +9,7 @@ module MyRules
         'tenders' => 'العطاءات',
         'advances' => 'السلف',
         'direct_purchase' => 'الشراء المباشر',
+        'procurement' => 'المشتريات',
         'shared' => 'المشترك'
       }
       grouped_workflows = workflows.group_by do |workflow|
@@ -54,7 +55,7 @@ module MyRules
     end
 
     def authorize_project_management
-      modules = %w[tenders advances direct_purchase shared_rules]
+      modules = %w[tenders advances direct_purchase procurement shared_rules]
       module_enabled = modules.any? { |name| @project.module_enabled?(name) }
       render_403 unless module_enabled && User.current.allowed_to?(:manage_project, @project)
     end

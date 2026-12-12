@@ -11,7 +11,6 @@ require_relative 'redmine_my_rules/services/deadlock_retry'
 require_relative 'redmine_my_rules/services/isolation_guard'
 require_relative 'redmine_my_rules/services/rollup_change'
 require_relative 'redmine_my_rules/services/financial_position_calculator'
-require_relative 'redmine_my_rules/services/project_assignee_router'
 require_relative 'redmine_my_rules/services/tender_financial_refresh'
 require_relative 'redmine_my_rules/rules/hierarchy/tender_hierarchy'
 require_relative 'redmine_my_rules/rules/rollups/advance_receipt_rollup'
@@ -31,7 +30,7 @@ require_relative 'redmine_my_rules/patches/projects_controller_patch'
 require_relative 'redmine_my_rules/patches/projects_helper_patch'
 
 module RedmineMyRules
-  BUILD_VERSION = '0.13.39-20261201'
+  BUILD_VERSION = '0.14.0.beta12-20261212'
   WORKFLOW_SUPPRESSION_KEY = :redmine_my_rules_workflow_suppressed
 
   # Temporarily suppress all My Rules callbacks within one synchronous
@@ -53,6 +52,7 @@ module RedmineMyRules
     issue_model = Object.const_get('Issue')
     issue_model.include Patches::IssuePatch unless issue_model < Patches::IssuePatch
     issue_model.include Patches::WorkflowPatch unless issue_model < Patches::WorkflowPatch
+    issue_model.prepend Patches::IssueCallbacksPatch unless issue_model < Patches::IssueCallbacksPatch
 
     { 'Attachment' => Patches::WorkflowPatch,
       'Invoice' => Patches::WorkflowPatch,

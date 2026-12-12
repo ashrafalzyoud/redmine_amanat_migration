@@ -65,7 +65,7 @@ module RedmineMyRules
 
       def self.projected_total(issue:, position:, observed_field:, budget_field: nil)
         return unless Configuration.setting('cached_budget_validation').to_s == '1'
-        return unless position && issue.project&.module_enabled?('tenders')
+        return unless position && WorkflowRunner.financial_project?(issue.project)
         return unless Issue.connection.transaction_open?
         return unless (Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust)).include?(issue.tracker_id.to_i)
         return if !issue.new_record? && %w[project_id tracker_id parent_id].any? { |key| issue.public_send("#{key}_changed?") }

@@ -53,10 +53,8 @@ module RedmineMyRules
         # its actionable flash instead of hiding it behind model errors.
         return if @issue.errors.any? && result.nil?
         unless result
-          tracker_ids = Configuration.tender_tracker_ids(:settlement) + Configuration.tender_tracker_ids(:trust) +
-                        [Configuration.tender_tracker_id(:company), Configuration.tender_tracker_id(:payment)]
-          project_modules = %w[tenders advances direct_purchase shared_rules].select { |name| @issue.project&.module_enabled?(name) }
-          if @issue.project&.module_enabled?('tenders') && tracker_ids.include?(@issue.tracker_id.to_i)
+          project_modules = %w[tenders advances direct_purchase procurement shared_rules].select { |name| @issue.project&.module_enabled?(name) }
+          if Services::TenderFinancialRefresh.refresh_trigger?(@issue)
             message = 'تم حفظ البند، لكن لم تظهر نتيجة تحديث موقف مالي الإدارة والمخصص السنوي. راجع سجل Redmine وابحث عن [redmine_my_rules].'
             flash[:error] = [flash[:error].presence, message].compact.join(' ')
             Rails.logger.error("[redmine_my_rules][callbacks] missing_financial_result issue_id=#{@issue.id} project_id=#{@issue.project_id} tracker_id=#{@issue.tracker_id} tracker_name=#{@issue.tracker&.name.inspect}")

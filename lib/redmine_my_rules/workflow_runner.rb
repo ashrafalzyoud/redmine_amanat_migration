@@ -13,9 +13,12 @@ module RedmineMyRules
       'tenders' => :tenders,
       'advances' => :advances,
       'direct_purchase' => :direct_purchase,
+      'procurement' => :procurement,
       'shared' => :shared_rules
     }.freeze
-    TENDER_SHARED_WORKFLOW_KEYS = %w[001_25dcbc16 002_802d8a24 018_85c4d3e2].freeze
+    FINANCIAL_SHARED_WORKFLOW_KEYS = %w[001_25dcbc16 002_802d8a24].freeze
+    RUNNING_WORKFLOW_KEY = :redmine_my_rules_running_workflow_object
+    RECALCULATED_PARENT_KEY = :redmine_my_rules_recalculated_parent_id
     SCRIPT_SOURCES = SORTED_MANIFEST.each_with_object({}) do |workflow, sources|
       workflow.fetch('events', {}).each_value do |relative_path|
         path = File.join(ROOT, relative_path)
@@ -42,6 +45,7 @@ module RedmineMyRules
         observable = observable_for(object)
         return true unless observable
 
+        overrides = script_overrides
         ran = 0
         object.instance_variable_set(:@redmine_my_rules_last_run_count, 0)
         ordered_rules(EVENT_INDEX.fetch([observable, event.to_s], EMPTY_RULES)).each do |workflow|
@@ -65,14 +69,14 @@ module RedmineMyRules
             end
 
             if observable == 'issue' && event.to_s == 'before_save' &&
-               Services::FinancialPositionCalculator.handles?(workflow.fetch('name'))
+               !overrides.key?(relative_path) && Services::FinancialPositionCalculator.handles?(workflow.fetch('name'))
               Services::FinancialPositionCalculator.call(object, workflow.fetch('name'))
               rule_success = object.errors.empty?
               next
             end
 
             object.instance_variable_set("@#{observable}", object)
-            execute_script(object, SCRIPT_SOURCES.fetch(path), path)
+            execute_script(object, overrides.fetch(relative_path) { SCRIPT_SOURCES.fetch(path) }, path)
             rule_success = !object.respond_to?(:errors) || object.errors.empty?
           rescue StandardError, ScriptError => e
             rule_error = e
@@ -130,8 +134,50 @@ module RedmineMyRules
         end
       end
 
+      def financial_project?(project)
+        return false unless project
+        return true if TOPIC_MODULES.values.any? { |name| project.module_enabled?(name.to_s) }
+
+        ProjectRuleSettings.explicit_selection?(project.id) &&
+          (ProjectRuleSettings.selected_keys(project.id) & FINANCIAL_SHARED_WORKFLOW_KEYS).any?
+      end
+
+      def automatic_issue_update?(issue)
+        source = Thread.current[RUNNING_WORKFLOW_KEY]
+        parent_id = Thread.current[RECALCULATED_PARENT_KEY]
+        (source && !source.equal?(issue)) || (parent_id && issue.id == parent_id)
+      end
+
+      def with_recalculated_parent(parent_id)
+        previous_parent = Thread.current[RECALCULATED_PARENT_KEY]
+        Thread.current[RECALCULATED_PARENT_KEY] = parent_id
+        yield
+      ensure
+        Thread.current[RECALCULATED_PARENT_KEY] = previous_parent
+      end
+
+      def reconcile_assignment_watchers(issue)
+        rule = MANIFEST.find { |entry| entry.fetch('key') == ProjectRuleSettings::UNIFIED_ASSIGNMENT_KEY }
+        path = File.join(ROOT, rule.fetch('events').fetch('after_save'))
+        execute_script(issue, effective_source(rule.fetch('events').fetch('after_save')), path)
+      end
+
+      def script_overrides
+        return {} unless defined?(AmanatWorkflowScript) && AmanatWorkflowScript.table_exists?
+
+        AmanatWorkflowScript.pluck(:script_path, :source).to_h
+      end
+
+      def effective_source(relative_path, overrides: script_overrides)
+        overrides.fetch(relative_path) { SCRIPT_SOURCES.fetch(File.join(ROOT, relative_path)) }
+      end
+
       # Keep stored settings keys stable when files move into topic folders.
       def settings_path(relative_path)
+        assignment_rule = MANIFEST.find do |rule|
+          ProjectRuleSettings::ASSIGNMENT_KEYS.include?(rule.fetch('key')) && rule.fetch('events')['after_save'] == relative_path
+        end
+        relative_path = assignment_rule.fetch('events').fetch('before_save') if assignment_rule
         File.join('workflows', File.basename(relative_path))
       end
 
@@ -167,7 +213,11 @@ module RedmineMyRules
       # Keep script-level `return` local to this invocation so it cannot exit
       # call and prevent later enabled workflow scripts from running.
       def execute_script(object, source, path)
+        previous_object = Thread.current[RUNNING_WORKFLOW_KEY]
+        Thread.current[RUNNING_WORKFLOW_KEY] = previous_object || object
         object.instance_eval(source, path, 1)
+      ensure
+        Thread.current[RUNNING_WORKFLOW_KEY] = previous_object
       end
 
       def observable_for(object)
@@ -187,9 +237,31 @@ module RedmineMyRules
         module_name = TOPIC_MODULES[topic_name]
         return false unless project
 
-        project_module_enabled = module_name && project.module_enabled?(module_name.to_s)
-        tender_module_enabled = topic_name == 'shared' && TENDER_SHARED_WORKFLOW_KEYS.include?(workflow.fetch('key')) && project.module_enabled?('tenders')
-        project_module_enabled || tender_module_enabled
+        key = workflow.fetch('key')
+        if ProjectRuleSettings::ASSIGNMENT_KEYS.include?(key)
+          procurement_tracker = [121, 122, 123, 124, 232, 233, 234, 235].include?(object.tracker_id.to_i)
+          return procurement_tracker && project.module_enabled?(module_name.to_s) if key == ProjectRuleSettings::PROCUREMENT_ASSIGNMENT_KEY
+          return false if procurement_tracker && procurement_assignment_enabled?(project, project_id_value)
+        end
+
+        return true if module_name && project.module_enabled?(module_name.to_s)
+        return false unless topic_name == 'shared'
+
+        if FINANCIAL_SHARED_WORKFLOW_KEYS.include?(workflow.fetch('key'))
+          return financial_project?(project)
+        end
+
+        workflow.fetch('key') == '018_85c4d3e2' && project.module_enabled?('tenders')
+      end
+
+      def procurement_assignment_enabled?(project, project_id_value)
+        key = ProjectRuleSettings::PROCUREMENT_ASSIGNMENT_KEY
+        return false unless ProjectRuleSettings.enabled?(project_id_value, key)
+
+        rule = MANIFEST.find { |entry| entry.fetch('key') == key }
+        path = rule.fetch('events').fetch('before_save')
+        topic = script_topic(rule, path)
+        project.module_enabled?(TOPIC_MODULES.fetch(topic).to_s) && script_enabled?(rule, path)
       end
 
       def project_id(object)

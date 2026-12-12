@@ -22,6 +22,7 @@ ar:
   amanat_unexpected_problem: "تعذّر إكمال العملية. راجع حالة البند قبل إعادة المحاولة. إذا استمرت المشكلة، أعطِ مسؤول Redmine هذا المرجع: %{reference}"
   project_module_tenders: "قواعد العطاءات"
   project_module_advances: "قواعد السلف"
+  project_module_procurement: "المشتريات"
   project_module_direct_purchase: "قواعد الشراء المباشر"
   project_module_shared_rules: "الشروط المشتركة"
   project_module_amanat_migration: "موقف مالي الإدارة"

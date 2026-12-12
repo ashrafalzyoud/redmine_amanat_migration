@@ -3,7 +3,7 @@
 <% field_options = IssueCustomField.order(:position, :name).map { |field| ["#{field.name} (##{field.id})", field.id] } %>
 <% tracker_defaults = RedmineMyRules::Configuration::TENDER_DEFAULTS %>
 <h3>إعدادات قسم العطاءات</h3>
-<p class="info"><strong>نسخة البلجن:</strong> <%= h RedmineMyRules::BUILD_VERSION %>. تحويلات الحقل 12 والتعيينات الثابتة للحالات تتبع القيم ومعرّفات المستخدم الموجودة في السكربت القديم. الحقل 602 (Integer) مخصص فقط لمجموعة المحال إليه في الحالات المحددة وقاعدة المراقبين.</p>
+<p class="info"><strong>نسخة البلجن:</strong> <%= h RedmineMyRules::BUILD_VERSION %></p>
 <p>اختر أنواع البنود والحقول التي يستخدمها قسم العطاءات. هذه القيم افتراضية ويمكن تغييرها من هنا.</p>
 
 <fieldset class="box">
