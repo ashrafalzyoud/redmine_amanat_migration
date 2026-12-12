@@ -17,7 +17,8 @@
        end
      end
      can_update = User.current.allowed_to?(:edit_issues, @project)
-     listed_positions = ((found[:remaining] || []) + (found[:savings] || []) + (found[:low_percent] || [])).map { |row| row[:issue] }.uniq(&:id)
+     mismatched = (@positions || []).select { |row| (entry = summary_for.call(row[:issue])) && entry[1].needs_update }
+     listed_positions = ((found[:remaining] || []) + (found[:savings] || []) + (found[:low_percent] || []) + mismatched).map { |row| row[:issue] }.uniq(&:id)
      update_ids = listed_positions.select { |position| (entry = summary_for.call(position)) && entry[1].needs_update }.map(&:id) %>
   <% if can_update && update_ids.any? %>
     <%= button_to "تحديث الكل (#{update_ids.size} موقف)", refresh_project_amanat_position_summaries_path(@project),
@@ -29,7 +30,9 @@
        { title: 'مواقف الوفر المالي دون الحد', description: "الوفر = المرصود (456) ناقص الإحالة (458)، والحد المضبوط #{fmt.call(thresholds[:savings_below])}.", rows: found[:savings] }
      ] + (thresholds[:remaining_percent_below] ? [
        { title: 'مواقف قاربت على النفاد', description: "المتبقي أقل من #{fmt.call(thresholds[:remaining_percent_below])}% من المخصص السنوي وما زال غير سالب.", rows: found[:low_percent] }
-     ] : [])).each do |alert| %>
+     ] : []) + [
+       { title: 'مواقف غير مطابقة مع بنودها', description: 'القيمة المكتوبة في الموقف تختلف عن مجموع بنوده الفعلي، أو بند يختلف عن شركاته ودفعاته. السطر الثاني هو الفعلي، وزر «تحديث» يعيد بناءه من الأسفل.', rows: mismatched }
+     ]).each do |alert| %>
     <section class="amanat-dashboard-card amanat-financial-alert-card">
       <div class="amanat-dashboard-section-head">
         <div><h3><%= alert[:title] %></h3><p><%= alert[:description] %></p></div>
@@ -49,8 +52,8 @@
                 <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if trust_tracker_ids.include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
                 <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:annual_budget], delimiter: ',') %></td>
                 <% %i[observed referral paid unpaid submitted].each do |role| %><td class="amanat-number"><%= number_with_delimiter(row[:totals][role], delimiter: ',') %></td><% end %>
-                <td class="amanat-number"><%= number_with_delimiter(row[:alert_remaining], delimiter: ',') %></td>
-                <td class="amanat-number"><%= number_with_delimiter(row[:alert_savings], delimiter: ',') %></td>
+                <td class="amanat-number"><%= number_with_delimiter(row[:alert_remaining] || (row[:overview_values][:annual_budget].to_d - row[:totals][:observed].to_d), delimiter: ',') %></td>
+                <td class="amanat-number"><%= number_with_delimiter(row[:alert_savings] || (row[:totals][:observed].to_d - row[:totals][:referral].to_d), delimiter: ',') %></td>
                 <td rowspan="2" class="amanat-summary-update">
                   <% if entry && entry[1].needs_update %>
                     <% if can_update %>
