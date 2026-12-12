@@ -102,12 +102,18 @@ class FinancialProjectTest < Minitest::Test
     assert_equal :settlement_item_missing, Refresh.call(issue)
   end
 
-  def test_non_tender_child_is_excluded_from_tender_old_branch_recalculation
+  def test_non_tender_child_gets_a_family_old_branch_rebuild_not_the_tender_one
     project = Project.new(2, ['direct_purchase'])
     issue = Item.new(1, project, Configuration.id(:trackers, :direct_purchase),
                      Item.new(10, project, @settlement_tracker))
     Setting.plugin_redmine_amanat_migration = { 'tender_company_tracker_id' => issue.tracker_id }
-    assert_nil Refresh.previous_membership(issue)
+    Refresh.stub(:financial_position_for, nil) do
+      context = Refresh.previous_membership(issue)
+      assert_equal :family, context[:kind]
+      assert_equal 'direct_purchase', context[:family]
+      assert_equal 10, context[:item]
+      refute context.key?(:tender), 'the tender-only aggregation must not apply'
+    end
   end
 
   def test_configured_tender_payment_can_use_the_direct_purchase_tracker
