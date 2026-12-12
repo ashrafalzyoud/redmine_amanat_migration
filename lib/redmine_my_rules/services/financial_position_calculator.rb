@@ -112,8 +112,13 @@ module RedmineMyRules
           savings_field = Configuration.tender_field_id(:savings)
           sums = aggregate(scope, [observed_field, referral_field, paid_field, unpaid_field, submitted_field, savings_field])
           count = issue_count(scope)
-          paid_count = count_with_custom_value(scope, 533, 599)
-          paid_scope = scope.joins(:custom_values).where(custom_values: { custom_field_id: 533, value: '599' })
+          # 529 / 608: items that have a referral value, and the sum of their observed (68).
+          referred_ids = CustomValue.where(customized_type: 'Issue', custom_field_id: referral_field,
+                                           customized_id: scope.reselect('issues.id'))
+                                    .where(Arel.sql("CAST(NULLIF(value, '') AS DECIMAL(20,3)) > 0"))
+                                    .select(:customized_id)
+          paid_scope = scope.where(id: referred_ids)
+          paid_count = issue_count(paid_scope)
           paid_value = FinancialMath.decimal(aggregate(paid_scope, [observed_field])[observed_field])
           observed = FinancialMath.decimal(sums[observed_field])
           referral = FinancialMath.decimal(sums[referral_field])

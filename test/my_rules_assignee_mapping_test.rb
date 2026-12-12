@@ -155,6 +155,15 @@ class AssigneeMappingTest < Minitest::Test
     assert_equal 28, ok.assigned_to_id
   end
 
+  def test_buildings_rule_takes_the_assignee_from_field_602
+    path = Dir[File.join(PLUGIN_ROOT, 'workflows/shared/before_save/037_*.rb')].first
+    issue = FakeIssue.new(status: 40, fields: { 602 => '77' }, assigned_to: 5)
+    issue.instance_variable_set(:@issue, issue)
+    run_rule(issue, path)
+    assert_equal 77, issue.assigned_to_id
+    assert_empty issue.errors
+  end
+
   def test_status_41_prioritizes_field_10_over_field_12
     { '18' => 70, '19' => 69 }.each do |value, assignee|
       issue = FakeIssue.new(status: 41, fields: { 10 => value, 12 => '539' })
