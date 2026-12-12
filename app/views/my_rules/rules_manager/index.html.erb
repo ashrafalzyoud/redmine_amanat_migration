@@ -89,10 +89,13 @@
 <% end %>
 
 <h3>محاكاة (دون حفظ)</h3>
-<p>تشغّل قواعد before_save على بند حقيقي داخل معاملة تُلغى دائماً، وتعرض الأخطاء والحقول التي ستتغير.</p>
+<p>تشغّل القواعد على بند حقيقي داخل معاملة تُلغى دائماً، وتعرض الأخطاء والحقول التي ستتغير. «حفظ كامل» ينفّذ الحفظ الحقيقي بقواعده وتحديث الموقف والمخصص السنوي ثم يتراجع.</p>
 <%= form_tag amanat_rules_simulate_path do %>
 <p><label>رقم البند <%= number_field_tag :issue_id, nil, min: 1, required: true %></label>
 <label>حقل لتجربة قيمته (اختياري) <%= number_field_tag :field_id, nil, min: 1 %></label>
-<label>القيمة <%= text_field_tag :value %></label> <%= submit_tag 'محاكاة' %></p>
+<label>القيمة <%= text_field_tag :value %></label></p>
+<p><label>الحدث <%= select_tag :event, options_for_select([['قبل الحفظ (before_save)', 'before_save'], ['بعد الحفظ (after_save)', 'after_save'], ['حفظ كامل مع التحديث المالي', 'full_save']]) %></label>
+<label>قاعدة واحدة فقط (اختياري) <%= select_tag :only_rule, options_for_select([['— كل القواعد —', '']] + RedmineMyRules::WorkflowRunner::MANIFEST.map { |w| [w.fetch('name'), w.fetch('key')] }.uniq) %></label>
+<%= submit_tag 'محاكاة' %></p>
 <% end %>
 </div>

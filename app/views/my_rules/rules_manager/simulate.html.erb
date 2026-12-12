@@ -1,7 +1,8 @@
 <div dir="rtl">
 <h2>نتيجة المحاكاة للبند #<%= @issue_id %></h2>
-<p>لم يُحفظ شيء؛ أُلغيت المعاملة بعد التنفيذ. القواعد المنفذة: <%= @outcome.rules_run %> (آخر قاعدة فقط في العداد الداخلي).</p>
+<p>لم يُحفظ شيء؛ أُلغيت المعاملة بعد التنفيذ. الحدث: <%= @event %><%= " — قاعدة: #{@only_rule}" if @only_rule %>. القواعد المنفذة: <%= @outcome.rules_run %>.</p>
 <p><strong><%= @outcome.ok ? 'ستنجح القواعد' : 'ستمنع القواعد الحفظ' %></strong></p>
+<% if @outcome.message.present? %><p class="flash notice"><%= sanitize @outcome.message, tags: %w[a], attributes: %w[href] %></p><% end %>
 <% if @outcome.errors.any? %><ul><% @outcome.errors.each do |e| %><li><%= h e %></li><% end %></ul><% end %>
 <h3>الحقول التي ستتغير</h3>
 <% if @outcome.changes.empty? %><p>لا تغيير.</p><% else %>

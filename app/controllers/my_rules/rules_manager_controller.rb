@@ -105,8 +105,13 @@ module MyRules
     # Rolled-back dry run; see RuleSimulator.
     def simulate
       changes = params[:field_id].present? ? { params[:field_id].to_i => params[:value].to_s } : {}
-      @outcome = RedmineMyRules::Services::RuleSimulator.call(issue_id: params[:issue_id].to_i, changes: changes)
+      event = RedmineMyRules::Services::RuleSimulator::EVENTS.include?(params[:event].to_s) ? params[:event].to_s : 'before_save'
+      only_rule = valid_keys.include?(params[:only_rule].to_s) ? params[:only_rule].to_s : nil
+      @outcome = RedmineMyRules::Services::RuleSimulator.call(issue_id: params[:issue_id].to_i, changes: changes,
+                                                              event: event, only_rule: only_rule)
       @issue_id = params[:issue_id].to_i
+      @event = event
+      @only_rule = only_rule
     rescue ActiveRecord::RecordNotFound
       redirect_with('لا يوجد بند بهذا الرقم', error: true)
     end

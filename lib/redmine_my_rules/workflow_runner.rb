@@ -41,7 +41,8 @@ module RedmineMyRules
     ].freeze
 
     class << self
-      def call(object, event)
+      # only: optional rule key or name; used by the simulator to run one rule.
+      def call(object, event, only: nil)
         observable = observable_for(object)
         return true unless observable
 
@@ -52,6 +53,7 @@ module RedmineMyRules
           begin
             next unless workflow.fetch('observable') == observable
             next unless workflow.fetch('events', {}).key?(event.to_s)
+            next if only && ![workflow.fetch('key'), workflow.fetch('name')].include?(only.to_s)
             relative_path = workflow.fetch('events').fetch(event.to_s)
             path = File.join(ROOT, relative_path)
             next unless script_enabled?(workflow, relative_path)
