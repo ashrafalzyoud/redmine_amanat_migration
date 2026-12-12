@@ -620,3 +620,5 @@
 .amanat-dashboard-v2 .amanat-subbar a { padding:8px 14px; border-radius:7px; color:#1d2d44; font-size:12px; font-weight:700; text-decoration:none; }
 .amanat-dashboard-v2 .amanat-subbar a:hover,.amanat-dashboard-v2 .amanat-subbar a:focus { background:#dfe9f5; }
 .amanat-dashboard-v2 .amanat-subbar a.is-active { background:#315f9d; color:#fff; }
+
+.amanat-dashboard-table tfoot tr.amanat-total-row td { padding:13px 12px !important; border-top:2px solid #263f60 !important; background:#eef3fa !important; color:#203650; font-weight:800; text-align:center !important; }

@@ -16,6 +16,14 @@
           <% %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid].each do |key| %><td class="amanat-number"><%= number_with_delimiter(stats[key].to_i) %></td><% end %>
           <% %i[plan_percent referral_percent achievement_percent].each do |key| %><td class="amanat-number"><%= number_with_precision(stats[key] || 0, precision: 1) %>%</td><% end %>
         </tr><% end %></tbody>
+        <% count_keys = %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid] %>
+        <% sums = count_keys.to_h { |key| [key, @positions.sum { |r| (r[:item_stats] || {})[key].to_i }] } %>
+        <tfoot><tr class="amanat-total-row"><td colspan="3">المجموع</td>
+          <% count_keys.each do |key| %><td class="amanat-number"><%= number_with_delimiter(sums[key]) %></td><% end %>
+          <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:submitted], sums[:window]), precision: 1) %>%</td>
+          <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:referred], sums[:window]), precision: 1) %>%</td>
+          <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:fully_paid], sums[:window]), precision: 1) %>%</td>
+        </tr></tfoot>
       </table></div>
     <% end %>
   </section>

@@ -21,6 +21,21 @@
         <td class="amanat-number"><%= number_with_precision(allocation_ratio, precision: 1) %>%</td>
         <td class="amanat-number"><%= number_with_precision(payment_ratio, precision: 1) %>%</td>
       </tr><% end %></tbody>
+      <% total = ->(getter) { @positions.sum(0.to_d) { |r| getter.call(r).to_d } } %>
+      <% t_annual = total.call(->(r) { r[:overview_values][:annual_budget] }); t_observed = total.call(->(r) { r[:totals][:observed] }); t_referral = total.call(->(r) { r[:totals][:referral] }); t_paid = total.call(->(r) { r[:totals][:paid] }) %>
+      <tfoot><tr class="amanat-total-row"><td colspan="3">المجموع</td>
+        <td class="amanat-number"><%= number_with_delimiter(t_annual, delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(t_observed, delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(total.call(->(r) { r[:overview_values][:remaining_budget] }), delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(total.call(->(r) { r[:referred_observed] || 0 }), delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(t_referral, delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(total.call(->(r) { r[:totals][:savings] }), delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(t_paid, delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(total.call(->(r) { r[:totals][:unpaid] }), delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_delimiter(total.call(->(r) { r[:totals][:submitted] }), delimiter: ',') %></td>
+        <td class="amanat-number"><%= number_with_precision(t_annual.zero? ? 0.to_d : (t_observed / t_annual * 100).round(1), precision: 1) %>%</td>
+        <td class="amanat-number"><%= number_with_precision(t_referral.zero? ? 0.to_d : (t_paid / t_referral * 100).round(1), precision: 1) %>%</td>
+      </tr></tfoot>
     </table></div><% end %>
   </section>
 </div>
