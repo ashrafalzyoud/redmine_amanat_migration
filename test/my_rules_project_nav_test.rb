@@ -27,6 +27,12 @@ class ProjectNavWiringTest < Minitest::Test
     assert_match(/%w\[health forecast comparison/, ROUTES, 'the comparison route stays for a later redesign')
   end
 
+  def test_statistics_is_the_first_tab_of_the_financial_group
+    financial = PARTIAL[/label: 'المالية'.*?label: 'التقارير'/m]
+    assert_operator financial.index("'الإحصاءات'"), :<, financial.index("'الموقف المالي'")
+    refute_includes PARTIAL[/label: 'التقارير'.*?label: 'الترحيل'/m], "'الإحصاءات'"
+  end
+
   def test_permissions_still_gate_the_tabs
     assert_match(/can_view = User\.current\.allowed_to\?\(:view_amanat_migration_dashboard, @project\)/, PARTIAL)
     assert_match(/can_migrate = User\.current\.allowed_to\?\(:perform_amanat_migration, @project\)/, PARTIAL)
