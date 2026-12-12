@@ -342,7 +342,8 @@ module RedmineMyRules
             458 => FinancialMath.decimal(summaries[referral_field]),
             459 => FinancialMath.decimal(summaries[paid_field]),
             460 => FinancialMath.decimal(summaries[unpaid_field]),
-            465 => FinancialMath.decimal(summaries[savings_field]),
+            # Savings = observed of the referred items - total referral.
+            465 => (referred_observed - FinancialMath.decimal(summaries[referral_field])).round(3),
             488 => FinancialMath.decimal(summaries[submitted_field]),
             529 => submitted_count,
             608 => referred_observed,

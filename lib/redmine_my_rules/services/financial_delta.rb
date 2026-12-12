@@ -109,6 +109,11 @@ module RedmineMyRules
             position_updates[608] = position_values.fetch(608) + referred_change
             reserve_updates[608] = reserve_values.fetch(608) + referred_change
           end
+          # Position savings = referred observed (608) - referral (458); the reserve follows the position change.
+          new_savings = (position_updates.fetch(608, position_values.fetch(608)) -
+                         position_updates.fetch(458, position_values.fetch(458))).round(3)
+          position_updates[465] = new_savings
+          reserve_updates[465] = (reserve_values.fetch(465) + new_savings - position_values.fetch(465)).round(3)
         end
         if deltas.key?(459) || deltas.key?(458)
           position_updates[461] = percentage(position_updates.fetch(459, position_values.fetch(459)), position_updates.fetch(458, position_values.fetch(458)))
