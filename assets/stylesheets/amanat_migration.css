@@ -381,7 +381,7 @@
 .amanat-financial-page .amanat-dashboard-section-head h3 { margin:0 0 6px; color:var(--financial-ink); font-size:21px; font-weight:800; line-height:1.5; }
 .amanat-financial-page .amanat-dashboard-section-head p { margin:0; color:#64748b; font-size:13px; line-height:1.8; }
 .amanat-financial-page .amanat-dashboard-table-wrap { border-color:#d9e3ef; border-radius:13px; background:#fff; box-shadow:0 4px 12px #1b35530b; }
-.amanat-financial-page .amanat-financial-detail-table { min-width:1450px; border-collapse:separate; border-spacing:0; font-family:inherit; }
+.amanat-financial-page .amanat-financial-detail-table { min-width:1750px; border-collapse:separate; border-spacing:0; font-family:inherit; }
 .amanat-financial-page .amanat-financial-detail-table thead th { padding:14px 11px !important; border:0 !important; border-bottom:1px solid #263f60 !important; background:linear-gradient(115deg,#203650,#315f9d) !important; color:#fff !important; font-family:inherit; font-size:12px !important; font-weight:750; line-height:1.65; text-align:center !important; vertical-align:middle; white-space:nowrap; }
 .amanat-financial-page .amanat-financial-detail-table thead th:first-child { border-top-right-radius:11px; }
 .amanat-financial-page .amanat-financial-detail-table thead th:last-child { border-top-left-radius:11px; }
