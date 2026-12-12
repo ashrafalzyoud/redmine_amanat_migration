@@ -12,7 +12,7 @@ module RedmineAmanatMigration
     TOLERANCE = BigDecimal('0.001')
     MAX_ITEMS = 500
 
-    Result = Struct.new(:position, :rows, :totals, :position_values, :differences, :truncated, :tender_family, keyword_init: true)
+    Result = Struct.new(:position, :rows, :totals, :position_values, :differences, :truncated, :tender_family, :annual_budget, keyword_init: true)
 
     def self.decimal(value)
       text = value.to_s.strip
@@ -51,7 +51,10 @@ module RedmineAmanatMigration
     # What a position needs, from a finished summary: the actual totals of its
     # items (tender projects), the items whose two lines differ, and whether the
     # position's own written values differ from what its items give.
-    Status = Struct.new(:actual_totals, :differing_items, :position_differs, :needs_update, keyword_init: true)
+    Status = Struct.new(:actual_totals, :differing_items, :position_differs, :needs_update, :blocked_reason, keyword_init: true) do
+      def blocked? = !blocked_reason.nil?
+      def updatable? = needs_update && !blocked?
+    end
 
     def self.status_for(result)
       differing = result.rows.select { |row| row[:actual] && row[:differing].any? }
@@ -62,13 +65,30 @@ module RedmineAmanatMigration
       reference = actual_totals || result.totals
       position_differs = differing_roles(result.position_values, reference).any?
       Status.new(actual_totals: actual_totals, differing_items: differing, position_differs: position_differs,
-                 needs_update: differing.any? || position_differs)
+                 needs_update: differing.any? || position_differs, blocked_reason: blocked_reason(result, reference))
+    end
+
+    # An update that would push the position's observed total past its annual
+    # allocation is never applied automatically: the numbers need a human look
+    # (usually one item with a mistyped value). Returns nil when it is fine.
+    def self.blocked_reason(result, reference)
+      annual = result.annual_budget
+      return nil unless annual && annual.positive?
+
+      observed = decimal(reference[:observed])
+      return nil unless observed > annual + TOLERANCE
+
+      biggest = result.rows.max_by { |row| decimal(row[:stored][:observed]) }
+      detail = biggest ? " أكبر بند ##{biggest[:issue].id} مرصوده #{decimal(biggest[:stored][:observed]).round(3).to_s('F')}." : ''
+      "المرصود الفعلي #{observed.round(3).to_s('F')} أكبر من المخصص السنوي #{annual.round(3).to_s('F')}.#{detail} صحّح الرقم في البند أولاً."
     end
 
     # Rebuilds every differing item bottom-up, then refreshes the position and
     # its reserve. Stops at the first failure (each item is all-or-nothing).
     # { ok:, items:, failed_item_id:, message: }
     def self.refresh!(result, status = status_for(result))
+      return { ok: false, items: 0, failed_item_id: nil, blocked: true, message: status.blocked_reason } if status.blocked?
+
       rebuilt = 0
       status.differing_items.each do |row|
         outcome = RedmineMyRules::Services::ItemRebuild.call(row[:issue])
@@ -117,7 +137,8 @@ module RedmineAmanatMigration
       position_values = ROLES.to_h { |role| [role, self.class.decimal(@position.custom_field_value(POSITION_FIELDS[role]))] }
       Result.new(position: @position, rows: rows, totals: totals, position_values: position_values,
                  differences: self.class.differing_roles(totals, position_values),
-                 truncated: truncated, tender_family: tender_family)
+                 truncated: truncated, tender_family: tender_family,
+                 annual_budget: self.class.decimal(@position.custom_field_value(454)))
     end
 
     private

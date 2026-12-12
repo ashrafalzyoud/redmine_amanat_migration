@@ -19,7 +19,7 @@
      can_update = User.current.allowed_to?(:edit_issues, @project)
      mismatched = (@positions || []).select { |row| (entry = summary_for.call(row[:issue])) && entry[1].needs_update }
      listed_positions = ((found[:remaining] || []) + (found[:savings] || []) + (found[:low_percent] || []) + mismatched).map { |row| row[:issue] }.uniq(&:id)
-     update_ids = listed_positions.select { |position| (entry = summary_for.call(position)) && entry[1].needs_update }.map(&:id) %>
+     update_ids = listed_positions.select { |position| (entry = summary_for.call(position)) && entry[1].updatable? }.map(&:id) %>
   <% if can_update && update_ids.any? %>
     <%= button_to "تحديث الكل (#{update_ids.size} موقف)", refresh_project_amanat_position_summaries_path(@project),
           params: { position_ids: update_ids, return_to: 'alerts' }, method: :post, form: { data: { turbo: false } }, class: 'button' %>
@@ -55,7 +55,10 @@
                 <td class="amanat-number"><%= number_with_delimiter(row[:alert_remaining] || (row[:overview_values][:annual_budget].to_d - row[:totals][:observed].to_d), delimiter: ',') %></td>
                 <td class="amanat-number"><%= number_with_delimiter(row[:alert_savings] || (row[:totals][:observed].to_d - row[:totals][:referral].to_d), delimiter: ',') %></td>
                 <td rowspan="2" class="amanat-summary-update">
-                  <% if entry && entry[1].needs_update %>
+                  <% if entry && entry[1].blocked? %>
+                    ⚠ يحتاج مراجعة<br><small><%= h(entry[1].blocked_reason) %></small>
+                    <%= link_to 'التفاصيل', project_amanat_position_summary_path(@project, row[:issue]) %>
+                  <% elsif entry && entry[1].needs_update %>
                     <% if can_update %>
                       <%= button_to 'تحديث', refresh_project_amanat_position_summaries_path(@project), params: { position_ids: [row[:issue].id], return_to: 'alerts' },
                             method: :post, form: { data: { turbo: false } }, class: 'button-small' %>

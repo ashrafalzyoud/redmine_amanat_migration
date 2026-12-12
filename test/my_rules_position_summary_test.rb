@@ -214,4 +214,36 @@ class PositionSummaryStatusTest < Minitest::Test
     assert_nil status.actual_totals
     refute status.needs_update
   end
+
+  def blocked_result(observed, annual)
+    big = { issue: Struct.new(:id).new(103_435), stored: zero.merge(observed: d(observed)), actual: zero.merge(observed: d(observed)), differing: [] }
+    Result.new(rows: [big], totals: S.sum_rows([big], :stored), position_values: zero.merge(observed: d(100)), tender_family: true,
+               differences: [], truncated: false, annual_budget: d(annual))
+  end
+
+  def test_observed_above_the_annual_allocation_blocks_the_update
+    status = S.status_for(blocked_result(1_321_564_654, 3_250_000))
+    assert status.blocked?
+    refute status.updatable?
+    assert_includes status.blocked_reason, '#103435'
+  end
+
+  def test_observed_within_the_allocation_is_not_blocked
+    status = S.status_for(blocked_result(2_000_000, 3_250_000))
+    refute status.blocked?
+    assert status.updatable?
+  end
+
+  def test_no_allocation_means_no_block
+    status = S.status_for(blocked_result(5, 0))
+    refute status.blocked?
+  end
+
+  def test_refresh_does_nothing_when_blocked
+    result = blocked_result(1_321_564_654, 3_250_000)
+    outcome = S.refresh!(result)
+    refute outcome[:ok]
+    assert outcome[:blocked]
+    assert_equal 0, outcome[:items]
+  end
 end

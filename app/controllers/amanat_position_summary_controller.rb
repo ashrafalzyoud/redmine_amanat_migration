@@ -34,10 +34,16 @@ class AmanatPositionSummaryController < ApplicationController
     done = 0
     items = 0
     failures = []
+    blocked = []
     positions.each do |position|
       result = RedmineAmanatMigration::PositionSummary.new(project: @project, user: User.current, position: position).call
       status = RedmineAmanatMigration::PositionSummary.status_for(result)
       next unless status.needs_update
+
+      if status.blocked?
+        blocked << "##{position.id}: #{status.blocked_reason}"
+        next
+      end
 
       outcome = RedmineAmanatMigration::PositionSummary.refresh!(result, status)
       items += outcome[:items].to_i
@@ -48,6 +54,7 @@ class AmanatPositionSummaryController < ApplicationController
       end
     end
     flash[:notice] = "تم تحديث #{done} موقفاً (#{items} بنداً أُعيد بناؤه)." if done.positive? || failures.empty?
+    flash[:warning] = "لم يُحدَّث #{blocked.size} موقفاً لأنه يحتاج مراجعة: #{blocked.first(3).join(' | ')}" if blocked.any?
     flash[:error] = "تعذر تحديث #{failures.size} موقفاً وتُراجعت خطواتها: #{failures.first(5).join(' | ')}" if failures.any?
     redirect_to bulk_return_path(positions.first)
   rescue StandardError => e
@@ -63,6 +70,13 @@ class AmanatPositionSummaryController < ApplicationController
     scope = RedmineMyRules::Services::TenderFinancialRefresh.position_item_scope(@position, trust)
     item = scope.visible(User.current).find_by(id: params[:item_id])
     return render_404 unless item
+
+    summary = RedmineAmanatMigration::PositionSummary.new(project: @project, user: User.current, position: @position).call
+    status = RedmineAmanatMigration::PositionSummary.status_for(summary)
+    if status.blocked?
+      flash[:error] = "لم يُنفَّذ التحديث: #{status.blocked_reason}"
+      return redirect_to(project_amanat_position_summary_path(@project, @position))
+    end
 
     result = RedmineMyRules::Services::ItemRebuild.call(item)
     if result[:ok]

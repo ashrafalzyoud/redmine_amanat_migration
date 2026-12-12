@@ -11,7 +11,9 @@
   </nav>
   <h2>جدول بنود الموقف المالي #<%= @position.id %></h2>
   <p class="amanat-muted">في كل بند سطران: «المخزّن» ما هو مكتوب في البند، و«الفعلي» ما تعطيه شركاته ودفعاته الآن. يظهر زر التحديث فقط عند وجود اختلاف.</p>
-  <% if @status.needs_update && @can_update %>
+  <% if @status.blocked? %>
+    <div class="flash warning">⚠ <%= h(@status.blocked_reason) %> لن يُنفَّذ أي تحديث على هذا الموقف قبل تصحيح البند.</div>
+  <% elsif @status.needs_update && @can_update %>
     <%= button_to "تحديث الكل (#{@status.differing_items.size} بند)", refresh_project_amanat_position_summaries_path(@project),
           params: { position_ids: [@position.id], return_to: 'summary' }, method: :post, form: { data: { turbo: false } }, class: 'button' %>
   <% elsif !@status.needs_update %>
@@ -66,7 +68,8 @@
           <% roles.each do |role| %><td dir="ltr"><%= fmt.call(row[:stored][role]) %></td><% end %>
           <td rowspan="<%= row[:actual] ? 2 : 1 %>">
             <% if needs_update %>
-              <% if @can_update %>
+              <% if @status.blocked? %>⚠ راجع الرقم
+              <% elsif @can_update %>
                 <%= button_to 'تحديث', refresh_project_amanat_position_summary_item_path(@project, @position, item), method: :post,
                       form: { data: { turbo: false } }, class: 'button-small' %>
               <% else %>يحتاج تحديثاً<% end %>
