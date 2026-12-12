@@ -5,7 +5,7 @@ module RedmineMyRules
     # Recalculates the matching financial position and annual reserve after a
     # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.14.0.beta26-20261212'
+      BUILD_VERSION = '0.14.0.beta27-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze
@@ -336,9 +336,11 @@ module RedmineMyRules
       # Capture the previous membership before changing or deleting a financial issue.
       def self.previous_membership(issue)
         return unless issue.persisted? && WorkflowRunner.financial_project?(issue.project)
-        # The old-branch rebuild below aggregates tender companies/payments.
-        # Advance and direct-purchase children use their own rollup rules.
-        return if non_tender_module(issue)
+        # A deleted or moved financial position leaves its old annual reserve stale.
+        return position_membership(issue) if issue.tracker_id.to_i == Configuration.id(:trackers, :tender_financial_position)
+        # Advance and direct-purchase children are rebuilt with their own formulas.
+        family = non_tender_module(issue)
+        return family_membership(issue, family) if family
         return unless refresh_trigger_tracker_ids.include?(issue.tracker_id.to_i)
         return unless supported_tracker?(issue)
         item = settlement_item_for(issue)
@@ -349,10 +351,51 @@ module RedmineMyRules
           position: position&.id, reserve: position&.parent_id }
       end
 
+      # { kind: :position, reserve: id } for a position that is deleted or moved.
+      def self.position_membership(issue)
+        reserve = issue.parent
+        return unless reserve && reserve.tracker_id.to_i == Configuration.id(:trackers, :tender_annual_reserve)
+
+        { kind: :position, reserve: reserve.id }
+      end
+      private_class_method :position_membership
+
+      # { kind: :family, ... } for an advance, receipt or direct-purchase payment
+      # that is deleted or moved: its settlement item is rebuilt afterwards.
+      def self.family_membership(issue, family)
+        return unless supported_tracker?(issue)
+
+        item = settlement_item_for(issue)
+        return unless item
+
+        position = financial_position_for(item)
+        { kind: :family, family: family, tracker: issue.tracker_id, item: item.id,
+          position: position&.id, reserve: position&.parent_id }
+      end
+      private_class_method :family_membership
+
+      # Reserve (and position) recalculation shared by the old-branch rebuilds.
+      def self.recalculate_position_and_reserve(context)
+        position = Issue.find_by(id: context[:position], tracker_id: Configuration.id(:trackers, :tender_financial_position)) if context[:position]
+        reserve = Issue.find_by(id: context[:reserve], tracker_id: Configuration.id(:trackers, :tender_annual_reserve)) if context[:reserve]
+        FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true) if position
+        FinancialPositionCalculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true) if reserve
+      end
+      private_class_method :recalculate_position_and_reserve
+
       # Rebuild the old branch bottom-up, including empty child collections.
       # Called inside the issue transaction; a failed write aborts the change.
       def self.rebuild_previous_membership(context)
         return unless context
+
+        case context[:kind]
+        when :position
+          return recalculate_position_and_reserve(context)
+        when :family
+          item = Issue.find_by(id: context[:item])
+          ItemRebuild.rebuild_family_values(item, context.fetch(:family)) if item
+          return recalculate_position_and_reserve(context)
+        end
         tracker = context.fetch(:tracker).to_i
         company = Issue.find_by(id: context[:parent]) if tracker == Configuration.tender_tracker_id(:payment)
         item = Issue.find_by(id: context[:item])
@@ -386,10 +429,7 @@ module RedmineMyRules
           totals[savings] = totals.fetch(referral).zero? ? BigDecimal('0') : totals.fetch(observed) - totals.fetch(referral)
           persist_issue_values(tender.id, totals.transform_values { |v| v.round(3).to_s('F') })
         end
-        position = Issue.find_by(id: context[:position], tracker_id: Configuration.id(:trackers, :tender_financial_position))
-        reserve = Issue.find_by(id: context[:reserve], tracker_id: Configuration.id(:trackers, :tender_annual_reserve))
-        FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true) if position
-        FinancialPositionCalculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true) if reserve
+        recalculate_position_and_reserve(context)
       end
 
       def self.financial_position_for(issue)
