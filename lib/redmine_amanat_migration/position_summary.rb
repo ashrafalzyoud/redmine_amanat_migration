@@ -26,6 +26,13 @@ module RedmineAmanatMigration
       ROLES.select { |role| (decimal(stored[role]) - decimal(actual[role])).abs >= TOLERANCE }
     end
 
+    # The unpaid rule of the workflow «الغير مسدد والمسدد تعبئة الحقول»:
+    # nothing referred and nothing paid -> the whole observed value is unpaid;
+    # otherwise referral - paid.
+    def self.unpaid_for(observed, referral, paid)
+      referral.zero? && paid.zero? ? observed : referral - paid
+    end
+
     # Actual values of an item from its branches. `companies` is a list of
     # { referral:, payments: [{ paid:, submitted:, paid_status: }] }.
     def self.actual_from_branches(observed, companies)
@@ -33,7 +40,8 @@ module RedmineAmanatMigration
       payments = companies.flat_map { |c| c[:payments] }
       paid = payments.select { |p| p[:paid_status] }.sum(BigDecimal('0')) { |p| decimal(p[:paid]) }
       submitted = payments.sum(BigDecimal('0')) { |p| decimal(p[:submitted]) }
-      { observed: decimal(observed), referral: referral, paid: paid, unpaid: referral - paid, submitted: submitted }
+      { observed: decimal(observed), referral: referral, paid: paid,
+        unpaid: unpaid_for(decimal(observed), referral, paid), submitted: submitted }
     end
 
     def self.sum_rows(rows, key)

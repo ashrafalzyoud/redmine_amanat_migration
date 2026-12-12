@@ -23,10 +23,22 @@ class PositionSummaryMathTest < Minitest::Test
     assert_equal d(650), actual[:submitted]
   end
 
-  def test_an_item_without_branches_has_zero_actual_except_observed
+  def test_an_item_without_branches_has_its_whole_observed_unpaid
     actual = S.actual_from_branches('90', [])
     assert_equal d(90), actual[:observed]
-    assert_equal [d(0)] * 4, [actual[:referral], actual[:paid], actual[:unpaid], actual[:submitted]]
+    assert_equal d(90), actual[:unpaid]
+    assert_equal [d(0)] * 3, [actual[:referral], actual[:paid], actual[:submitted]]
+  end
+
+  def test_referred_but_unpaid_item_has_the_referral_unpaid
+    actual = S.actual_from_branches('1000', [{ referral: '400', payments: [] }])
+    assert_equal d(400), actual[:unpaid]
+  end
+
+  def test_unpaid_rule_matches_the_workflow
+    assert_equal d(50), S.unpaid_for(d(50), d(0), d(0))
+    assert_equal d(30), S.unpaid_for(d(50), d(30), d(0))
+    assert_equal d(10), S.unpaid_for(d(50), d(30), d(20))
   end
 
   def test_equal_values_need_no_update

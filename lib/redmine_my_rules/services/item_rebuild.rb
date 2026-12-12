@@ -15,6 +15,10 @@ module RedmineMyRules
 
       module_function
 
+      def unpaid_for(observed, referral, paid)
+        referral.zero? && paid.zero? ? observed : referral - paid
+      end
+
       # Ordered issues the chain is run for. Pure planning, no writes.
       def plan_for(item, branches: nil, leaf_of: nil)
         branches ||= ::Issue.where(parent_id: item.id).order(:id).to_a.select { |i| TenderFinancialRefresh.refresh_trigger?(i) }
@@ -33,8 +37,9 @@ module RedmineMyRules
       # stores, rebuilt straight from the level below with one formula:
       #   company.paid = payments in the paid status, company.unpaid = referral - paid
       #   item.referral = sum of companies' referral, item.paid / submitted likewise,
-      #   item.unpaid = referral - paid (so it is 0 with no referral, and equals the
-      #   referral while nothing is paid), item.savings = 0 without referral.
+      #   item.unpaid = referral - paid, except observed while nothing is referred or paid
+      #   (the workflow «الغير مسدد والمسدد تعبئة الحقول»), item.savings = 0 without referral.
+      # The item's unpaid follows the workflow rule: nothing referred and nothing paid -> observed.
       # Returns the number of issues written. Writes inside the caller's transaction.
       def rebuild_tender_values(item)
         cfg = Configuration
@@ -60,7 +65,7 @@ module RedmineMyRules
         TenderFinancialRefresh.send(:persist_issue_values, item.id,
                                     field[:referral] => referral.round(3), field[:paid] => totals.fetch(field[:paid]).round(3),
                                     field[:submitted] => totals.fetch(field[:submitted]).round(3),
-                                    field[:unpaid] => (referral - totals.fetch(field[:paid])).round(3),
+                                    field[:unpaid] => unpaid_for(observed, referral, totals.fetch(field[:paid])).round(3),
                                     field[:savings] => (referral.zero? ? BigDecimal('0') : (observed - referral).round(3)))
         written + 1
       end
