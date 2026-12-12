@@ -62,7 +62,8 @@ module RedmineMyRules
         if is_a?(Issue)
           if successful
             result, refresh_ms = redmine_my_rules_timed do
-              if Configuration.setting('selective_financial_refresh').to_s == '1' && @redmine_my_rules_rollup_needed == false
+              if Configuration.setting('selective_financial_refresh').to_s == '1' && @redmine_my_rules_rollup_needed == false &&
+                 !Services::TenderFinancialRefresh.position_refresh_trigger?(self)
                 :unchanged
               else
                 Services::TenderFinancialRefresh.call(self)

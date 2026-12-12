@@ -33,3 +33,27 @@ class FlashMessageTest < Minitest::Test
     Object.send(:remove_const, :Issue) if Object.const_defined?(:Issue)
   end
 end
+
+class PositionSaveRefreshTest < Minitest::Test
+  R = RedmineMyRules::Services::TenderFinancialRefresh
+  Project = Struct.new(:modules) { def module_enabled?(name) = modules.include?(name) }
+  Item = Struct.new(:tracker_id, :project)
+
+  def setup; reset_settings!; end
+
+  def position(modules)
+    Item.new(RedmineMyRules::Configuration.id(:trackers, :tender_financial_position), Project.new(modules))
+  end
+
+  def test_position_save_triggers_in_tenders_advances_and_direct_purchase_only
+    %w[tenders advances direct_purchase].each { |m| assert R.position_refresh_trigger?(position([m])), m }
+    refute R.position_refresh_trigger?(position(%w[procurement shared_rules]))
+    refute R.position_refresh_trigger?(position([]))
+  end
+
+  def test_other_trackers_do_not_trigger_the_position_refresh
+    other = Item.new(1, Project.new(%w[tenders]))
+    refute R.position_refresh_trigger?(other)
+    refute R.position_refresh_trigger?(nil)
+  end
+end

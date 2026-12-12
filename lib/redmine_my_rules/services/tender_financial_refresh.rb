@@ -5,7 +5,7 @@ module RedmineMyRules
     # Recalculates the matching financial position and annual reserve after a
     # settlement/trust item or a supported procurement child is saved.
     class TenderFinancialRefresh
-      BUILD_VERSION = '0.14.0.beta12-20261212'
+      BUILD_VERSION = '0.14.0.beta13-20261212'
       RESULT_IVAR = :@redmine_my_rules_tender_financial_result
       FIELD_ROLES = %i[observed referral paid unpaid submitted savings].freeze
       SUMMARY_FIELDS = { observed: 456, referral: 458, paid: 459, unpaid: 460, submitted: 488, savings: 465 }.freeze
@@ -15,6 +15,7 @@ module RedmineMyRules
         tender_warning = nil
         return :no_project unless issue.project
         return :not_applicable unless WorkflowRunner.financial_project?(issue.project)
+        return refresh_from_position(issue) if position_refresh_trigger?(issue)
 
         unless supported_tracker?(issue)
           return :tracker_not_configured
@@ -202,6 +203,103 @@ module RedmineMyRules
         log(:error, "exception issue_id=#{issue&.id} class=#{e.class} message=#{e.message.inspect} backtrace=#{Array(e.backtrace).join(' | ')}")
         :error
       end
+
+      POSITION_MODULES = %w[tenders advances direct_purchase].freeze
+
+      # Saving the financial position (tracker 184) itself, in a tenders,
+      # advances or direct-purchase project.
+      def self.position_refresh_trigger?(issue)
+        return false unless issue&.project
+        return false unless issue.tracker_id.to_i == Configuration.id(:trackers, :tender_financial_position)
+
+        POSITION_MODULES.any? { |name| issue.project.module_enabled?(name) }
+      end
+
+      # Saving a position recalculates its six totals from the stored values of
+      # its settlement/trust items, then the annual reserve above it. The items
+      # are summed as stored (they refresh when their own issue is saved); the
+      # message says how many were summed instead of claiming a rebuild.
+      def self.refresh_from_position(saved_position)
+        completed_steps = []
+        position = Issue.find(saved_position.id)
+        trust_item = Configuration.tender_tracker_ids(:trust).include?(position.custom_field_value(448).to_i)
+        rule_name = trust_item ? 'مخصص سنوي الامانات' : 'مخصص سنوي للبنود'
+        item_count = position_item_count(position, trust_item)
+        completed_steps << "موقف مالي الإدارة ##{position.id} محفوظ"
+
+        unless WorkflowRunner.enabled_for_workflow_name?(rule_name, position)
+          message = partial_progress_message(completed_steps, 'لم يتم تحديث المخصص السنوي؛ قاعدة المخصص السنوي غير مفعّلة لهذا المشروع.')
+          set_result(saved_position, :rule_disabled, message, rule: rule_name)
+          return :rule_disabled
+        end
+
+        reserve = matching_reserve(position, trust_item)
+        unless reserve
+          message = partial_progress_message(completed_steps, "لم يتم العثور على المخصص السنوي المطابق لموقف ##{position.id}؛ لم يتم تحديث المخصص.")
+          set_result(saved_position, :reserve_missing, message, position_id: position.id)
+          log(:error, "position_save_reserve_not_found position_id=#{position.id} trust=#{trust_item} criteria=#{reserve_match_criteria(position, trust_item).inspect}")
+          return :reserve_missing
+        end
+
+        previous_reserve = position.parent if position.parent&.tracker_id == reserve.tracker_id && position.parent_id != reserve.id
+        FinancialPositionCalculator.call(position, 'حساب الموقف المالي جديد 1', persist: true)
+        position.update_column(:updated_on, Time.current)
+        position_summary = financial_snapshot(position)
+        verify_summary_snapshot!(position.id, position_summary)
+        completed_steps << "موقف مالي الإدارة ##{position.id} تم تحديثه من #{item_count} بند تسديد/أمانات مرتبط"
+
+        if position.parent_id != reserve.id
+          RedmineMyRules.with_workflows_suppressed do
+            position.parent_issue_id = reserve.id
+            position.save!
+          end
+          unless position.reload.parent_id == reserve.id
+            message = partial_progress_message(completed_steps, "لم يثبت ربط موقف ##{position.id} بالمخصص السنوي ##{reserve.id}.")
+            set_result(saved_position, :reserve_link_failed, message, position_id: position.id, reserve_id: reserve.id)
+            return :reserve_link_failed
+          end
+        end
+
+        FinancialPositionCalculator.call(reserve, 'حساب المخصص السنوي الاجمالي', persist: true)
+        reserve.update_column(:updated_on, Time.current)
+        reserve_summary = financial_snapshot(reserve)
+        verify_summary_snapshot!(reserve.id, reserve_summary)
+        completed_steps << "المخصص السنوي ##{reserve.id} تم تحديثه والتحقق منه"
+
+        if previous_reserve
+          FinancialPositionCalculator.call(previous_reserve, 'حساب المخصص السنوي الاجمالي', persist: true)
+          previous_reserve.update_column(:updated_on, Time.current)
+        end
+
+        message = "تم التحديث: موقف مالي الإدارة #{issue_link(position.id, position.subject)} " \
+                  "(جُمعت قيم #{item_count} بند تسديد/أمانات مرتبط كما هي محفوظة) ← " \
+                  "المخصص السنوي #{issue_link(reserve.id, reserve.subject)}"
+        set_result(saved_position, :success, message, position_id: position.id, reserve_id: reserve.id,
+                   item_count: item_count, completed_steps: completed_steps,
+                   position_summary: position_summary, reserve_summary: reserve_summary)
+        log(:debug, "position_save_complete position_id=#{position.id} reserve_id=#{reserve.id} items=#{item_count}")
+        :success
+      rescue StandardError => e
+        raise if Services::DeadlockRetry.deadlock?(e)
+
+        message = partial_progress_message(completed_steps || [], "توقف التحديث بسبب خطأ #{e.class}: #{e.message}")
+        set_result(saved_position, :error, message, completed_steps: completed_steps || [], exception: e.class.name, error: e.message)
+        log(:error, "position_save_exception position_id=#{saved_position&.id} class=#{e.class} message=#{e.message.inspect} backtrace=#{Array(e.backtrace).join(' | ')}")
+        :error
+      end
+
+      # Same item scope the position calculation sums.
+      def self.position_item_count(position, trust_item)
+        type = position.custom_field_value(448).to_i
+        scope = if trust_item
+                  Issue.joins(:custom_values).where(project_id: position.project_id, tracker_id: type,
+                                                   custom_values: { custom_field_id: 541, value: position.custom_field_value(541).to_i.to_s })
+                else
+                  Issue.where(project_id: position.project_id, tracker_id: type)
+                end
+        scope.distinct.count('issues.id')
+      end
+      private_class_method :position_item_count
 
       # Public resolver used by migration reversal while the copied settlement
       # item still exists. The business-tree parent is the tender; this lookup

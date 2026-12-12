@@ -54,13 +54,10 @@ module RedmineMyRules
         return if @issue.errors.any? && result.nil?
         unless result
           project_modules = %w[tenders advances direct_purchase procurement shared_rules].select { |name| @issue.project&.module_enabled?(name) }
-          if Services::TenderFinancialRefresh.refresh_trigger?(@issue)
+          if Services::TenderFinancialRefresh.refresh_trigger?(@issue) || Services::TenderFinancialRefresh.position_refresh_trigger?(@issue)
             message = 'تم حفظ البند، لكن لم تظهر نتيجة تحديث موقف مالي الإدارة والمخصص السنوي. راجع سجل Redmine وابحث عن [redmine_my_rules].'
             flash[:error] = [flash[:error].presence, message].compact.join(' ')
             Rails.logger.error("[redmine_my_rules][callbacks] missing_financial_result issue_id=#{@issue.id} project_id=#{@issue.project_id} tracker_id=#{@issue.tracker_id} tracker_name=#{@issue.tracker&.name.inspect}")
-          elsif @issue.project&.module_enabled?('tenders') && @issue.tracker_id.to_i == Configuration.id(:trackers, :tender_financial_position)
-            message = "تم حفظ موقف مالي الإدارة ##{@issue.id}، لكن لم يُحدّث المخصص السنوي من هذا الحفظ. أعد حفظ بند التسديد/الأمانات المرتبط لتشغيل سلسلة التحديث كاملة."
-            flash[:error] = [flash[:error].presence, message].compact.join(' ')
           elsif @issue.project&.module_enabled?('tenders') && @issue.tracker_id.to_i == Configuration.id(:trackers, :tender_annual_reserve)
             Rails.logger.debug("[redmine_my_rules][callbacks] reserve_saved issue_id=#{@issue.id} (end of chain, no flash)")
           elsif @issue.project&.module_enabled?('tenders') && Configuration.tender_tracker_ids(:item).include?(@issue.tracker_id.to_i)
