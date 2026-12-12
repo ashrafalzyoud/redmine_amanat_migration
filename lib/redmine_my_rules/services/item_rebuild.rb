@@ -29,12 +29,50 @@ module RedmineMyRules
         plan
       end
 
+      # Tender branches (item <- companies <- payments): the values every level
+      # stores, rebuilt straight from the level below with one formula:
+      #   company.paid = payments in the paid status, company.unpaid = referral - paid
+      #   item.referral = sum of companies' referral, item.paid / submitted likewise,
+      #   item.unpaid = referral - paid (so it is 0 with no referral, and equals the
+      #   referral while nothing is paid), item.savings = 0 without referral.
+      # Returns the number of issues written. Writes inside the caller's transaction.
+      def rebuild_tender_values(item)
+        cfg = Configuration
+        field = %i[observed referral paid unpaid submitted savings].to_h { |role| [role, cfg.tender_field_id(role)] }
+        paid_status = cfg.id(:statuses, :paid)
+        companies = ::Issue.where(parent_id: item.id, tracker_id: cfg.tender_tracker_id(:company))
+        written = 0
+        companies.pluck(:id).each do |company_id|
+          payments = ::Issue.where(parent_id: company_id, tracker_id: cfg.tender_tracker_id(:payment))
+          paid = CustomValueSum.call(scope: payments.where(status_id: paid_status), field_id: field[:paid])
+          submitted = CustomValueSum.call(scope: payments, field_id: field[:submitted])
+          referral = FinancialMath.decimal(::CustomValue.where(customized_type: 'Issue', customized_id: company_id,
+                                                               custom_field_id: field[:referral]).pick(:value))
+          TenderFinancialRefresh.send(:persist_issue_values, company_id,
+                                      field[:paid] => paid.round(3), field[:submitted] => submitted.round(3),
+                                      field[:unpaid] => (referral - paid).round(3))
+          written += 1
+        end
+        totals = CustomValueSum.call_many(scope: companies, field_ids: [field[:referral], field[:paid], field[:submitted]])
+        referral = totals.fetch(field[:referral])
+        observed = FinancialMath.decimal(::CustomValue.where(customized_type: 'Issue', customized_id: item.id,
+                                                             custom_field_id: field[:observed]).pick(:value))
+        TenderFinancialRefresh.send(:persist_issue_values, item.id,
+                                    field[:referral] => referral.round(3), field[:paid] => totals.fetch(field[:paid]).round(3),
+                                    field[:submitted] => totals.fetch(field[:submitted]).round(3),
+                                    field[:unpaid] => (referral - totals.fetch(field[:paid])).round(3),
+                                    field[:savings] => (referral.zero? ? BigDecimal('0') : (observed - referral).round(3)))
+        written + 1
+      end
+
       # { ok:, runs:, failed_issue_id:, failed_status:, message: }
       def call(item, plan: nil, runner: TenderFinancialRefresh.method(:call))
-        plan ||= plan_for(item)
+        tender = plan.nil? && item.project&.module_enabled?('tenders')
+        plan ||= tender ? [item] : plan_for(item)
         failure = nil
         runs = 0
         ::Issue.transaction(requires_new: true) do
+          runs += rebuild_tender_values(item) if tender
           plan.each do |issue|
             issue.instance_variable_set(FORCE_PAID_IVAR, true)
             status = runner.call(issue)
