@@ -32,7 +32,7 @@ require_relative 'redmine_my_rules/patches/projects_controller_patch'
 require_relative 'redmine_my_rules/patches/projects_helper_patch'
 
 module RedmineMyRules
-  BUILD_VERSION = '0.14.0.beta29-20261212'
+  BUILD_VERSION = '0.14.0.beta30-20261212'
   WORKFLOW_SUPPRESSION_KEY = :redmine_my_rules_workflow_suppressed
 
   # Temporarily suppress all My Rules callbacks within one synchronous

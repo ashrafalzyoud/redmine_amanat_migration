@@ -30,9 +30,15 @@ if !new_record? && !actor&.admin? && !RedmineMyRules::WorkflowRunner.automatic_i
   end
 end
 
-if manual_statuses.include?(status_id) && !allowed_assignees.include?(assigned_to_id)
-  errors.add(:base, 'يرجى اختيار الإدارة المعنية كمحال إليه.')
-  return
+# In the manual statuses the assignee is the value of the integer field 602.
+if manual_statuses.include?(status_id)
+  assignee_from_field = custom_field_value(602).to_s.strip
+  if assignee_from_field.match?(/\A\d+\z/) && assignee_from_field.to_i.positive?
+    self.assigned_to_id = assignee_from_field.to_i
+  elsif !allowed_assignees.include?(assigned_to_id)
+    errors.add(:base, 'يرجى اختيار الإدارة المعنية كمحال إليه.')
+    return
+  end
 end
 
 routing_value = custom_field_value(routing_field_id).to_s

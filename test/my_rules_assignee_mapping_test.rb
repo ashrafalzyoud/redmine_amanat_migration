@@ -133,6 +133,28 @@ class AssigneeMappingTest < Minitest::Test
     reset_settings!
   end
 
+  def test_manual_statuses_take_the_assignee_from_integer_field_602
+    [SCRIPT_PATH, procurement_path].each do |path|
+      [239, 1, 3, 29, 30, 40, 42, 49, 52, 53, 66, 78, 79, 80].each do |status|
+        issue = FakeIssue.new(status: status, fields: { 602 => '1234' }, assigned_to: 5)
+        run_rule(issue, path)
+        assert_equal 1234, issue.assigned_to_id, "status=#{status}"
+        assert_empty issue.errors
+      end
+    end
+  end
+
+  def test_manual_status_without_field_602_keeps_the_manual_check
+    bad = FakeIssue.new(status: 40, fields: { 602 => '' }, assigned_to: 99_999)
+    run_rule(bad)
+    refute_empty bad.errors
+
+    ok = FakeIssue.new(status: 40, fields: {}, assigned_to: 28)
+    run_rule(ok)
+    assert_empty ok.errors
+    assert_equal 28, ok.assigned_to_id
+  end
+
   def test_status_41_prioritizes_field_10_over_field_12
     { '18' => 70, '19' => 69 }.each do |value, assignee|
       issue = FakeIssue.new(status: 41, fields: { 10 => value, 12 => '539' })
