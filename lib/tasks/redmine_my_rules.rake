@@ -118,4 +118,45 @@ namespace :redmine_my_rules do
 
   desc 'Alias of redmine_my_rules:audit_totals (read-only rollup audit)'
   task audit_tender_rollups: :audit_totals
+  desc 'Read-only audit of financial positions (184) and annual reserves (212): stored values vs. a fresh ' \
+       'calculation. PROJECT_ID=1,2 (default: all projects with the tenders/advances/direct_purchase modules) ' \
+       'LIMIT=n OUT=file.csv'
+  task audit_positions: :environment do
+    require 'csv'
+
+    project_ids = ENV['PROJECT_ID'].to_s.split(',').map(&:to_i).reject(&:zero?)
+    if project_ids.empty?
+      project_ids = Project.all.select { |p| %w[tenders advances direct_purchase].any? { |m| p.module_enabled?(m) } }.map(&:id)
+    end
+    limit = ENV['LIMIT'].to_i
+    audit = RedmineMyRules::Services::PositionAudit
+    position_tracker = RedmineMyRules::Configuration.id(:trackers, :tender_financial_position)
+    reserve_tracker = RedmineMyRules::Configuration.id(:trackers, :tender_annual_reserve)
+    rows = []
+    checked = 0
+
+    { position: position_tracker, reserve: reserve_tracker }.each do |kind, tracker_id|
+      Issue.where(project_id: project_ids, tracker_id: tracker_id).order(:id).find_each do |issue|
+        break if limit.positive? && checked >= limit
+
+        checked += 1
+        audit.audit_issue(issue, kind).each do |finding|
+          rows << finding.merge(kind: kind, issue_id: issue.id, project_id: issue.project_id)
+        end
+      end
+    end
+
+    puts "Checked #{checked} position/reserve issue(s) in #{project_ids.size} project(s); #{rows.size} mismatching field(s). Nothing was modified."
+    rows.each do |f|
+      puts "#{f[:kind]} ##{f[:issue_id]} (project #{f[:project_id]}) field #{f[:field_id]}: stored=#{f[:stored].to_s('F')} expected=#{f[:expected].to_s('F')}"
+    end
+    if ENV['OUT'].present?
+      CSV.open(ENV['OUT'], 'w') do |csv|
+        csv << %w[kind issue_id project_id field_id stored expected]
+        rows.each { |f| csv << [f[:kind], f[:issue_id], f[:project_id], f[:field_id], f[:stored].to_s('F'), f[:expected].to_s('F')] }
+      end
+      puts "Wrote #{ENV['OUT']}"
+    end
+  end
+
 end
