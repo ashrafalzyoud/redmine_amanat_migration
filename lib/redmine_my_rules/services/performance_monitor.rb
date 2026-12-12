@@ -15,6 +15,10 @@ module RedmineMyRules
       FLUSH_INTERVAL = 5
       TTL = 3600
       DEFAULT_SLOW_QUERY_MS = 200
+      # Pseudo-rule row: the whole save of one issue, from the first before_save
+      # callback to the end of the last after_save callback (SQL of the save
+      # itself, the rules and the financial refresh together).
+      SAVE_ROW = 'حفظ البند كاملاً (إجمالي)'
       LOCK_ERROR = /deadlock|lock wait timeout|could not obtain lock/i.freeze
       ROW_KEYS = %i[count failures total_ms queries sql_ms lock_errors].freeze
       MAX_KEYS = %i[max_ms max_queries].freeze
@@ -60,14 +64,16 @@ module RedmineMyRules
 
         @subscribed = true
         ActiveSupport::Notifications.subscribe('sql.active_record') do |_name, started, finished, _id, payload|
-          tracker = Thread.current[:amanat_perf_query]
-          next unless tracker
+          trackers = [Thread.current[:amanat_perf_query], Thread.current[:amanat_perf_save]].compact
+          next if trackers.empty?
           next if %w[SCHEMA TRANSACTION].include?(payload[:name].to_s) || payload[:cached]
 
           ms = ((finished - started) * 1000).round
-          tracker[:queries] += 1
-          tracker[:sql_ms] += ms
-          tracker[:slowest] = { ms: ms, sql: payload[:sql] } if ms > (tracker.dig(:slowest, :ms) || -1)
+          trackers.each do |tracker|
+            tracker[:queries] += 1
+            tracker[:sql_ms] += ms
+            tracker[:slowest] = { ms: ms, sql: payload[:sql] } if ms > (tracker.dig(:slowest, :ms) || -1)
+          end
         end
       end
 
@@ -79,6 +85,30 @@ module RedmineMyRules
         token = { at: Process.clock_gettime(Process::CLOCK_MONOTONIC), queries: 0, sql_ms: 0, slowest: nil, rss: rss_kb }
         Thread.current[:amanat_perf_query] = token
         token
+      rescue StandardError
+        nil
+      end
+
+      # Whole-save measurement. start_save is called before the first callback of
+      # an issue save, finish_save after the last one. Rules inside are still
+      # measured on their own; this adds the total (all SQL of the save).
+      def self.start_save
+        return unless enabled?
+
+        subscribe!
+        Thread.current[:amanat_perf_save] = { at: Process.clock_gettime(Process::CLOCK_MONOTONIC), queries: 0, sql_ms: 0, slowest: nil }
+      rescue StandardError
+        nil
+      end
+
+      def self.finish_save(object, success)
+        token = Thread.current[:amanat_perf_save]
+        Thread.current[:amanat_perf_save] = nil
+        return unless token
+
+        elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - token[:at]) * 1000).round
+        record(SAVE_ROW, elapsed, success, queries: token[:queries], sql_ms: token[:sql_ms],
+                                           slowest: token[:slowest], scopes: [])
       rescue StandardError
         nil
       end
@@ -273,6 +303,41 @@ module RedmineMyRules
           pct = b_avg.zero? ? nil : (((a_avg - b_avg) / b_avg) * 100).round(1)
           [name, b_avg, a_avg, pct]
         end.sort_by { |_n, _b, _a, pct| -(pct || 0) }
+      end
+
+      # Like compare, but for time, query count and SQL time together.
+      # [[name, { time: [b, a, pct], queries: [b, a, pct], sql_ms: [b, a, pct] }]]
+      # Averages are per execution; pct is nil when the baseline is zero.
+      def self.compare_metrics(before, after)
+        metrics = { time: :total_ms, queries: :queries, sql_ms: :sql_ms }
+        (before.keys | after.keys).filter_map do |name|
+          b = before[name] || before[name.to_s]
+          a = after[name] || after[name.to_s]
+          next unless b && a
+
+          b = symbolize(b)
+          a = symbolize(a)
+          values = metrics.transform_values do |key|
+            b_avg = average(b, key)
+            a_avg = average(a, key)
+            [b_avg, a_avg, b_avg.zero? ? nil : (((a_avg - b_avg) / b_avg) * 100).round(1)]
+          end
+          [name, values]
+        end.sort_by { |_name, values| -(values[:time][2] || 0) }
+      end
+
+      # { workers:, total_kb:, max_kb: } from { pid => rss_kb }.
+      def self.memory_summary(memory)
+        values = (memory || {}).values.map(&:to_i).select(&:positive?)
+        { workers: values.size, total_kb: values.sum, max_kb: values.max || 0 }
+      end
+
+      # Before/after memory with the percentage change of the total.
+      def self.compare_memory(before, after)
+        b = memory_summary(before)
+        a = memory_summary(after)
+        pct = b[:total_kb].zero? ? nil : (((a[:total_kb] - b[:total_kb]).to_f / b[:total_kb]) * 100).round(1)
+        { before: b, after: a, pct: pct }
       end
 
       def self.symbolize(row)

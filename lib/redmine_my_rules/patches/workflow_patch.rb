@@ -37,6 +37,7 @@ module RedmineMyRules
           @redmine_previous_membership = Services::TenderFinancialRefresh.previous_membership(old)
         end
         remove_instance_variable(:@redmine_cached_budget_used) if instance_variable_defined?(:@redmine_cached_budget_used)
+        Services::PerformanceMonitor.start_save if is_a?(Issue)
         log_tender_callback(:before_save)
         @redmine_my_rules_ms = { before: 0, after: 0, refresh: 0 } if is_a?(Issue)
         @redmine_my_rules_rollup_needed = Services::RollupChange.needed?(self) if is_a?(Issue)
@@ -48,6 +49,9 @@ module RedmineMyRules
         (@redmine_my_rules_ms ||= { before: 0, after: 0, refresh: 0 })[:before] = elapsed if is_a?(Issue)
         if is_a?(Issue) && (!successful || errors.any?)
           Rails.logger.warn("[redmine_my_rules][callbacks] issue ##{id || 'new'} before_save blocked rules_ran=#{instance_variable_get(:@redmine_my_rules_last_run_count).to_i} errors=#{errors.full_messages.inspect}")
+        end
+        if is_a?(Issue) && !(successful && errors.empty?)
+          Services::PerformanceMonitor.finish_save(self, false)
         end
         throw :abort unless successful && errors.empty?
       end
@@ -85,6 +89,7 @@ module RedmineMyRules
                                     details: { errors: errors.full_messages } })
           end
         end
+        Services::PerformanceMonitor.finish_save(self, successful) if is_a?(Issue)
         throw :abort unless successful
       end
 

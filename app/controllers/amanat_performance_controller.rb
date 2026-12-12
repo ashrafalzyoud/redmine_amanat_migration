@@ -15,7 +15,8 @@ class AmanatPerformanceController < ApplicationController
     @snapshots = table_ready? ? AmanatPerformanceSnapshot.order(id: :desc).limit(30).to_a : []
     baseline = @snapshots.find { |snap| snap.id == params[:baseline_id].to_i }
     @baseline = baseline
-    @comparison = baseline ? Monitor.compare(baseline.rows, report[:rows]) : []
+    @comparison = baseline ? Monitor.compare_metrics(baseline.rows, report[:rows]) : []
+    @memory_comparison = baseline ? Monitor.compare_memory(baseline.data['memory'], report[:memory]) : nil
   end
 
   def snapshot

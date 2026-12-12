@@ -46,8 +46,13 @@
 <% end %>
 <% end %>
 <% if @baseline %>
-<table class="list"><thead><tr><th>القاعدة</th><th>المتوسط قبل (ms)</th><th>المتوسط الآن (ms)</th><th>التغير %</th></tr></thead><tbody>
-<% @comparison.each do |name, before, after, pct| %><tr><td><%= h(name) %></td><td><%= before %></td><td><%= after %></td><td><%= pct.nil? ? '—' : pct %></td></tr><% end %>
+<table class="list"><thead><tr><th rowspan="2">القاعدة</th><th colspan="3">الزمن المتوسط (ms)</th><th colspan="3">عدد الاستعلامات (متوسط)</th><th colspan="3">زمن SQL (ms)</th></tr>
+<tr><th>قبل</th><th>الآن</th><th>%</th><th>قبل</th><th>الآن</th><th>%</th><th>قبل</th><th>الآن</th><th>%</th></tr></thead><tbody>
+<% @comparison.each do |name, values| %><tr class="<%= 'amanat-save-total' if name == RedmineMyRules::Services::PerformanceMonitor::SAVE_ROW %>"><td><%= h(name) %></td>
+<% %i[time queries sql_ms].each do |metric| before, after, pct = values[metric] %><td><%= before %></td><td><%= after %></td><td><%= pct.nil? ? '—' : pct %></td><% end %></tr><% end %>
 </tbody></table>
+<% memory = @memory_comparison %>
+<p>الذاكرة (مجموع RSS للعمال): قبل <%= number_with_delimiter(memory[:before][:total_kb] / 1024) %> MB (<%= memory[:before][:workers] %> عامل) ← الآن <%= number_with_delimiter(memory[:after][:total_kb] / 1024) %> MB (<%= memory[:after][:workers] %> عامل)، التغير <%= memory[:pct].nil? ? '—' : "#{memory[:pct]}%" %>. أكبر عامل: <%= number_with_delimiter(memory[:before][:max_kb] / 1024) %> ← <%= number_with_delimiter(memory[:after][:max_kb] / 1024) %> MB.</p>
+<p>الصف «<%= RedmineMyRules::Services::PerformanceMonitor::SAVE_ROW %>» هو إجمالي الحفظ الواحد (كل الاستعلامات من أول قاعدة قبل الحفظ حتى آخر تحديث مالي)، أما بقية الصفوف فهي لكل قاعدة على حدة.</p>
 <% end %>
 </div>
