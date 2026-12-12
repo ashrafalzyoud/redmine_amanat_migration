@@ -318,28 +318,47 @@
 <hr />
 <%= render partial: 'settings/tender_workflow_settings', locals: { settings: RedmineAmanatMigration::Configuration.options } %>
 
-<p><%= hidden_field_tag 'settings[performance_monitor]', '0' %><%= check_box_tag 'settings[performance_monitor]', '1', configs['performance_monitor'].to_s == '1' %> تفعيل مراقبة أداء القواعد <%= link_to 'عرض المراقبة', amanat_performance_path %></p>
+<% flag = ->(key, title, note) {
+     content_tag(:div, class: 'amanat-toggle-row') do
+       content_tag(:div) { content_tag(:label, title, for: "amanat-#{key}") + content_tag(:small, note) } +
+         hidden_field_tag("settings[#{key}]", '0', id: nil) +
+         check_box_tag("settings[#{key}]", '1', configs[key].to_s == '1', id: "amanat-#{key}")
+     end
+   } %>
+<div class="amanat-admin" dir="rtl">
+  <section class="amanat-admin-card" aria-labelledby="amanat-perf-title">
+    <div class="amanat-card-header"><div><h3 id="amanat-perf-title">الأداء والقواعد المكررة</h3>
+      <p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'مدير قواعد سير العمل', amanat_rules_manager_path %> | <%= link_to 'عرض مراقبة الأداء', amanat_performance_path %></p></div></div>
+    <div class="amanat-toggle-grid">
+      <%= flag.call('performance_monitor', 'مراقبة أداء القواعد', 'تسجّل زمن كل قاعدة وعدد استعلاماتها وإجمالي الحفظ. تكلفتها صغيرة، وأوقفها إن لم تكن تقيس.') %>
+    </div>
+    <div class="amanat-settings-grid">
+      <div class="amanat-setting-field"><label for="amanat-slow_query_ms">حد الاستعلام البطيء (ms)</label><%= number_field_tag 'settings[slow_query_ms]', configs['slow_query_ms'].presence || 200, min: 1, id: 'amanat-slow_query_ms', class: 'amanat-input' %><small>أي استعلام SQL أبطأ من هذا الحد يُسجَّل في لوحة المراقبة منسوباً للقاعدة التي نفّذته.</small></div>
+      <div class="amanat-setting-field"><label for="amanat-performance_alert_ms">تنبيه عند تجاوز زمن تنفيذ القاعدة (ms)</label><%= number_field_tag 'settings[performance_alert_ms]', configs['performance_alert_ms'].presence || 0, min: 0, id: 'amanat-performance_alert_ms', class: 'amanat-input' %><small>0 = معطل. عند التفعيل يُكتب تحذير في اللوج لكل قاعدة تتجاوز الزمن.</small></div>
+      <div class="amanat-setting-field amanat-field-wide"><label for="amanat-duplicate_rule_policy">القواعد المكررة مع Custom Workflows</label><%= select_tag 'settings[duplicate_rule_policy]', options_for_select([['تنبيه فقط (الافتراضي)', 'warn'], ['تخطّي نسخة My Rules المكررة (تُنفَّذ مرة واحدة من Custom Workflows)', 'skip_my_rules']], configs['duplicate_rule_policy'].presence || 'warn'), id: 'amanat-duplicate_rule_policy', class: 'amanat-input' %><small>«تنبيه فقط» لا يغيّر شيئاً. «تخطّي» يمنع تنفيذ القاعدة مرتين إذا كانت فعّالة في Custom Workflows بالاسم نفسه.</small></div>
+    </div>
+  </section>
 
-<p><label>حد الاستعلام البطيء (ms) <%= number_field_tag 'settings[slow_query_ms]', configs['slow_query_ms'].presence || 200, min: 1 %></label>
-<label>تنبيه عند تجاوز زمن تنفيذ القاعدة (ms، 0 = معطل) <%= number_field_tag 'settings[performance_alert_ms]', configs['performance_alert_ms'].presence || 0, min: 0 %></label></p>
+  <section class="amanat-admin-card" aria-labelledby="amanat-alerts-title">
+    <div class="amanat-card-header"><div><h3 id="amanat-alerts-title">عتبات التنبيهات المالية</h3>
+      <p>تُستخدم في صفحة «تنبيهات الموقف المالي» داخل المشروع.</p></div></div>
+    <div class="amanat-settings-grid amanat-three-cols">
+      <div class="amanat-setting-field"><label for="amanat-alert_remaining_below">المتبقي أقل من (مبلغ)</label><%= number_field_tag 'settings[alert_remaining_below]', configs['alert_remaining_below'].presence || 0, step: '0.001', id: 'amanat-alert_remaining_below', class: 'amanat-input' %><small>المتبقي = المخصص السنوي − المرصود. الافتراضي 0: ينبّه عند السالب فقط.</small></div>
+      <div class="amanat-setting-field"><label for="amanat-alert_savings_below">الوفر أقل من (مبلغ)</label><%= number_field_tag 'settings[alert_savings_below]', configs['alert_savings_below'].presence || 0, step: '0.001', id: 'amanat-alert_savings_below', class: 'amanat-input' %><small>الوفر = المرصود − الإحالة. الافتراضي 0.</small></div>
+      <div class="amanat-setting-field"><label for="amanat-alert_remaining_percent_below">«قارب على النفاد»: المتبقي أقل من (%)</label><%= number_field_tag 'settings[alert_remaining_percent_below]', configs['alert_remaining_percent_below'], min: 0, max: 100, step: '0.01', id: 'amanat-alert_remaining_percent_below', class: 'amanat-input' %><small>نسبة من المخصص السنوي. اتركه فارغاً لتعطيل هذا التنبيه.</small></div>
+    </div>
+  </section>
 
-<p><%= link_to 'مركز الرقابة المالية', amanat_financial_control_path %> | <%= link_to 'مدير قواعد سير العمل', amanat_rules_manager_path %></p>
-
-<p><label>القواعد المكررة مع Custom Workflows
-<%= select_tag 'settings[duplicate_rule_policy]', options_for_select([['تنبيه فقط (الافتراضي)', 'warn'], ['تخطّي نسخة My Rules المكررة (تُنفَّذ مرة واحدة من Custom Workflows)', 'skip_my_rules']], configs['duplicate_rule_policy'].presence || 'warn') %></label></p>
-
-<p><label>تنبيه المتبقي عندما يقل عن (مبلغ، الافتراضي 0) <%= number_field_tag 'settings[alert_remaining_below]', configs['alert_remaining_below'].presence || 0, step: '0.001' %></label>
-<label>تنبيه الوفر عندما يقل عن (مبلغ، الافتراضي 0) <%= number_field_tag 'settings[alert_savings_below]', configs['alert_savings_below'].presence || 0, step: '0.001' %></label>
-<label>تنبيه «قارب على النفاد» عندما يقل المتبقي عن (% من المخصص، فارغ = معطل) <%= number_field_tag 'settings[alert_remaining_percent_below]', configs['alert_remaining_percent_below'], min: 0, max: 100, step: '0.01' %></label>
-
-<p><%= hidden_field_tag 'settings[selective_financial_refresh]', '0' %><%= check_box_tag 'settings[selective_financial_refresh]', '1', configs['selective_financial_refresh'].to_s == '1' %> تجريبي: تجاوز التحديث المالي عند عدم تغير الحقول المالية</p>
-
-<p><%= hidden_field_tag 'settings[cached_budget_validation]', '0' %><%= check_box_tag 'settings[cached_budget_validation]', '1', configs['cached_budget_validation'].to_s == '1' %> تجريبي: التحقق من المخصص باستخدام الرصيد المخزن (184) بعد المطابقة الشاملة؛ لا تفعل على الإنتاج قبل اختبار التزامن</p>
-<p><%= hidden_field_tag 'settings[budget_position_lock]', '0' %><%= check_box_tag 'settings[budget_position_lock]', '1', configs['budget_position_lock'].to_s == '1' %> تجريبي: قفل صف الموقف المالي (184) أثناء فحص تجاوز المخصص لمنع طلبين متزامنين من تجاوز الرصيد؛ اختبره على نسخة تجريبية مع تفعيل إعادة محاولة Deadlock</p>
-<p><%= hidden_field_tag 'settings[budget_read_committed]', '0' %><%= check_box_tag 'settings[budget_read_committed]', '1', configs['budget_read_committed'].to_s == '1' %> تجريبي: تشغيل حفظ البنود بعزل READ COMMITTED (MySQL/MariaDB). قفل الموقف وحده لا يكفي تحت REPEATABLE READ: الطلب الثاني قد يقرأ مجموعاً قديماً بعد القفل فيمرّ تجاوز المخصص. فعّله مع قفل الموقف بعد اختبار التزامن على نسخة تجريبية (docs/CONCURRENCY_TEST_AR.md). لا يعمل إن كان binlog_format=STATEMENT.</p>
-
-<p><%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p>
-
-<p><%= hidden_field_tag 'settings[financial_delta_updates]', '0' %><%= check_box_tag 'settings[financial_delta_updates]', '1', configs['financial_delta_updates'].to_s == '1' %> احتساب فروقات البنود والشركات والدفعات للموقف المالي والمخصص السنوي (اختبار بعد المطابقة)</p>
-
-<p><%= hidden_field_tag 'settings[deadlock_retry]', '0' %><%= check_box_tag 'settings[deadlock_retry]', '1', configs['deadlock_retry'].to_s == '1' %> تجريبي: إعادة محاولة حفظ البند (مرتين كحد أقصى) بعد Deadlock في قاعدة البيانات؛ تُعاد العملية كاملة بعد التراجع ولا تُستخدم داخل معاملة مفتوحة</p>
+  <section class="amanat-admin-card" aria-labelledby="amanat-exp-title">
+    <div class="amanat-card-header"><div><h3 id="amanat-exp-title">خيارات الأداء والتزامن (تجريبية)</h3>
+      <p>لا تفعّلها في الإنتاج قبل اختبارها على نسخة تجريبية. <%= link_to 'التسويات غير المكتملة', amanat_followups_path %> | <%= link_to 'تتبع المسار المالي', amanat_financial_trace_path %></p></div></div>
+    <div class="amanat-toggle-grid">
+      <%= flag.call('selective_financial_refresh', 'تجاوز التحديث المالي عند عدم تغير الحقول المالية', 'يوفّر وقتاً عند حفظ تعديلات لا تمسّ المبالغ. حفظ الموقف نفسه لا يُتجاوز أبداً.') %>
+      <%= flag.call('financial_delta_updates', 'احتساب فروقات البنود والشركات والدفعات', 'يحدّث الموقف والمخصص بالفرق فقط بدل إعادة الجمع. يعود للجمع الكامل عند تغيّر الهيكل أو الحالة أو مفتاح المخصص.') %>
+      <%= flag.call('cached_budget_validation', 'التحقق من المخصص بالرصيد المخزن (184)', 'يستخدم رصيد الموقف المخزن بدل جمع كل البنود عند فحص التجاوز، بعد اجتياز المطابقة. لا تفعّله قبل اختبار التزامن.') %>
+      <%= flag.call('budget_position_lock', 'قفل صف الموقف المالي أثناء فحص التجاوز', 'يمنع طلبين متزامنين من تجاوز المخصص معاً. وحده لا يكفي تحت REPEATABLE READ، فيُفعَّل مع الخيار التالي.') %>
+      <%= flag.call('budget_read_committed', 'حفظ البنود بعزل READ COMMITTED', 'MySQL/MariaDB فقط، ولا يعمل مع binlog_format=STATEMENT. يجعل الطلب الثاني يرى مجموع الأول بعد القفل. انظر docs/CONCURRENCY_TEST_AR.md.') %>
+      <%= flag.call('deadlock_retry', 'إعادة المحاولة بعد Deadlock', 'يعيد حفظ البند كاملاً (مرتين كحد أقصى) بعد تراجع Deadlock. التعديل الجماعي مستثنى.') %>
+    </div>
+  </section>
+</div>
