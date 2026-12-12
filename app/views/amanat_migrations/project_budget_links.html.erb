@@ -96,7 +96,7 @@
                           <td class="amanat-number amanat-financial-diff <%= comparison_class %>"><% if comparison.nil? %>—<% elsif comparison[:matches] %><%= number_with_delimiter(comparison[:before], delimiter: ',') %><% else %>قبل: <%= number_with_delimiter(comparison[:before], delimiter: ',') %><br>بعد: <%= number_with_delimiter(comparison[:after], delimiter: ',') %><% end %></td>
                         <% else %>
                           <% amount = item[:financial_values][amount_key] %>
-                          <td class="amanat-number"><%= amount.blank? ? '—' : number_with_delimiter(amount.to_f, delimiter: ',') %></td>
+                          <td class="amanat-number"><%= amount.blank? ? '—' : number_with_delimiter(amount.to_d.round(3).to_s('F'), delimiter: ',') %></td>
                         <% end %>
                       <% end %>
                       <% if key == :migrated %>

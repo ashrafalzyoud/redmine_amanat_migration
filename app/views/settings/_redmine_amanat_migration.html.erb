@@ -4,6 +4,10 @@
 <% elsif duplicate_rules[:status] == :overlap %>
 <div class="flash error" dir="rtl"><strong>تحذير: قواعد مكررة.</strong> هذه القواعد مفعّلة في My Rules وفي Custom Workflows معاً وستُنفَّذ مرتين عند كل حفظ (خصم أو تجميع مضاعف): <%= duplicate_rules[:overlaps].first(15).join('، ') %><%= ' …' if duplicate_rules[:overlaps].size > 15 %>. عطّل نسخ Custom Workflows بعد التأكد من عمل My Rules.</div>
 <% end %>
+<% field_overlaps = (RedmineMyRules::Services::DuplicateRuleCheck.field_overlaps rescue []) %>
+<% if field_overlaps.any? %>
+<div class="flash warning" dir="rtl"><strong>قواعد Custom Workflows قديمة تكتب في حقول مالية (<%= field_overlaps.size %>):</strong> لا تمر بحمايات My Rules (مثل رفض المرصود الأكبر من المخصص). راجع هذه القواعد وعطّلها بعد التأكد: <%= field_overlaps.first(10).map { |row| "#{row[:name]} (حقول #{row[:fields].join('، ')})" }.join('؛ ') %><%= ' …' if field_overlaps.size > 10 %>.</div>
+<% end %>
 <% configs = RedmineAmanatMigration::Configuration.options %>
 <% trackers = Tracker.order(:name).map { |t| ["#{t.name} (##{t.id})", t.id.to_s] } %>
 <% statuses = IssueStatus.order(:position).map { |s| ["#{s.name} (##{s.id})", s.id.to_s] } %>

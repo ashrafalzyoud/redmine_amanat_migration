@@ -51,6 +51,35 @@ module RedmineMyRules
         { status: :unknown, error: "#{e.class}: #{e.message}" }
       end
 
+      # Financial fields whose values an old Custom Workflows script can change.
+      # A script that mentions one of them can write money without going through
+      # My Rules' checks, even when its name matches no My Rules rule.
+      def financial_field_ids
+        ids = %i[observed referral paid unpaid submitted savings].map { |role| Configuration.tender_field_id(role) }
+        ids += [454, 456, 458, 459, 460, 465, 468, 488]
+        ids.uniq
+      end
+
+      # Read-only. Active Custom Workflows whose script text mentions a financial
+      # field id and whose name is NOT one of My Rules' rules (those are already
+      # reported by `call`). [{ name:, fields: [ids] }], never raises.
+      def field_overlaps
+        klass = model
+        return [] unless klass && klass.column_names.include?('script')
+
+        scope = klass.column_names.include?('active') ? klass.where(active: true) : klass.all
+        mine = my_rule_names.keys
+        ids = financial_field_ids
+        scope.pluck(:name, :script).filter_map do |name, script|
+          next if mine.include?(normalize(name))
+
+          found = ids.select { |id| script.to_s.match?(/(?<![\d])#{id}(?![\d])/) }
+          { name: normalize(name), fields: found } unless found.empty?
+        end
+      rescue StandardError
+        []
+      end
+
       def policy
         Configuration.setting('duplicate_rule_policy').to_s == POLICY_SKIP ? POLICY_SKIP : 'warn'
       rescue StandardError

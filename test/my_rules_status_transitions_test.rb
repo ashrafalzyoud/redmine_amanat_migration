@@ -77,3 +77,78 @@ class DeltaAppliedOnceTest < Minitest::Test
     assert_operator source.index('context[:applied] = true'), :>, source.index('write(reserve.id, reserve_updates)')
   end
 end
+
+# The delta is only a shortcut for an unchanged item. Creating an item or
+# changing its status, tracker, parent, project, completion or budget key must
+# fall back to the authoritative rebuild (capture returns nil).
+class DeltaFallsBackTest < Minitest::Test
+  D = RedmineMyRules::Services::FinancialDelta
+
+  class FakeConnection
+    def transaction_open? = true
+  end
+
+  class FakeIssueClass
+    def self.connection = FakeConnection.new
+  end
+
+  class FakeProject
+    def module_enabled?(_name) = true
+    def id = 1
+  end
+
+  class FakeIssue
+    attr_accessor :persisted, :changed
+    def initialize(persisted: true, changed: [])
+      @persisted = persisted
+      @changed = changed
+    end
+
+    def persisted? = @persisted
+    def project = FakeProject.new
+    def tracker_id = 128
+    def parent_id = 5
+    %w[project_id tracker_id parent_id status_id done_ratio].each do |key|
+      define_method("#{key}_changed?") { @changed.include?(key) }
+    end
+  end
+
+  def setup
+    reset_settings!
+    @had_issue = Object.const_defined?(:Issue)
+    @old = Object.const_get(:Issue) if @had_issue
+    Object.send(:remove_const, :Issue) if @had_issue
+    Object.const_set(:Issue, FakeIssueClass)
+    Setting.plugin_redmine_amanat_migration = { 'financial_delta_updates' => '1' }
+  end
+
+  def teardown
+    Object.send(:remove_const, :Issue)
+    Object.const_set(:Issue, @old) if @had_issue
+  end
+
+  def test_disabled_option_never_captures
+    Setting.plugin_redmine_amanat_migration = { 'financial_delta_updates' => '0' }
+    assert_nil D.capture(FakeIssue.new)
+  end
+
+  def test_a_new_issue_is_rebuilt_not_applied_as_a_delta
+    assert_nil D.capture(FakeIssue.new(persisted: false))
+  end
+
+  %w[status_id tracker_id parent_id project_id done_ratio].each do |key|
+    define_method("test_a_change_of_#{key}_is_rebuilt_not_applied_as_a_delta") do
+      assert_nil D.capture(FakeIssue.new(changed: [key]))
+    end
+  end
+
+  def test_apply_refuses_when_the_save_changed_the_status
+    issue = FakeIssue.new
+    issue.define_singleton_method(:saved_change_to_status_id?) { true }
+    %w[project_id tracker_id parent_id done_ratio].each { |key| issue.define_singleton_method("saved_change_to_#{key}?") { false } }
+    issue.instance_variable_set(D::IVAR, { position_id: 1, reserve_id: 2, parent_id: 5, fields: {}, before: {} })
+    position = Struct.new(:id, :parent_id).new(1, 2)
+    reserve = Struct.new(:id, :parent_id).new(2, nil)
+    assert_equal false, D.apply(issue, position, reserve)
+  end
+end

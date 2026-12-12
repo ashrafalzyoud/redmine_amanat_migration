@@ -221,7 +221,7 @@ module RedmineMyRules
             end
 
             write_values(parent.id, updates)
-            info("level_rollup source_issue_id=#{issue.id} level=#{level + 1} parent_id=#{parent.id} parent_tracker_id=#{parent.tracker_id} child_count=#{child_scope.count} status_filter=#{(level.zero? ? rule[:status] : nil).inspect} source_field=#{rule[:source]} aggregate=#{total.to_f.round(3)} before=#{before_values.inspect} after=#{updates.transform_values { |value| value.to_f.round(3) }.inspect}")
+            info("level_rollup source_issue_id=#{issue.id} level=#{level + 1} parent_id=#{parent.id} parent_tracker_id=#{parent.tracker_id} child_count=#{child_scope.count} status_filter=#{(level.zero? ? rule[:status] : nil).inspect} source_field=#{rule[:source]} aggregate=#{total.round(3).to_s('F')} before=#{before_values.inspect} after=#{updates.transform_values { |value| value.round(3).to_s('F') }.inspect}")
             parent = parent.parent
           end
           findings

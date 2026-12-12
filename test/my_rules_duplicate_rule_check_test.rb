@@ -16,7 +16,7 @@ class DuplicateRuleCheckTest < Minitest::Test
 
     class Scope
       def initialize(rows); @rows = rows; end
-      def pluck(col); @rows.map { |r| r[col] }; end
+      def pluck(*cols); cols.size == 1 ? @rows.map { |r| r[cols.first] } : @rows.map { |r| cols.map { |c| r[c] } }; end
     end
   end
 
@@ -41,6 +41,28 @@ class DuplicateRuleCheckTest < Minitest::Test
 
   def a_real_rule_name
     RedmineMyRules::WorkflowRunner::MANIFEST.first.fetch('name')
+  end
+
+  def test_field_overlap_finds_old_scripts_that_write_financial_fields_under_other_names
+    install([{ name: 'old tender sum', active: true, script: "issue.custom_field_values = { '68' => '5' }" },
+             { name: 'unrelated', active: true, script: 'issue.subject = "x"' },
+             { name: 'big number', active: true, script: 'x = 1680' },
+             { name: 'inactive', active: false, script: 'custom_field_value(68)' }],
+            columns: %w[id name active script])
+    result = C.field_overlaps
+    assert_equal ['old tender sum'], result.map { |row| row[:name] }
+    assert_equal [68], result.first[:fields]
+  end
+
+  def test_field_overlap_skips_rules_already_reported_by_name_and_missing_plugin
+    assert_equal [], C.field_overlaps
+    install([{ name: a_real_rule_name, active: true, script: 'custom_field_value(68)' }], columns: %w[id name active script])
+    assert_equal [], C.field_overlaps
+  end
+
+  def test_field_overlap_needs_the_script_column
+    install([{ name: 'x', active: true }])
+    assert_equal [], C.field_overlaps
   end
 
   def test_not_installed_is_reported_without_error
