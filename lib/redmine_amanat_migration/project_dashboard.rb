@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'yaml'
+require 'bigdecimal'
+require_relative 'decimal_value'
 
 module RedmineAmanatMigration
   # Read model for the project-level Amanat workspace. It uses the same
@@ -192,7 +194,7 @@ module RedmineAmanatMigration
         items = items_by_position_key.fetch(item_key, [])
         overview_values = OVERVIEW_FIELDS.transform_values do |field_id|
           if [OVERVIEW_FIELDS[:annual_budget], OVERVIEW_FIELDS[:remaining_budget]].include?(field_id)
-            value_map[field_id].to_s.to_f
+            decimal_amount(value_map[field_id])
           else
             value_map[field_id].to_s.to_i
           end
@@ -237,7 +239,7 @@ module RedmineAmanatMigration
           budget_key: budget_key,
           general_number: display_number(number_fields_by_id[number_field_ids[0]], value_map[number_field_ids[0]]),
           sub_number: display_number(number_fields_by_id[number_field_ids[1]], value_map[number_field_ids[1]]),
-          totals: SUMMARY_FIELDS.transform_values { |field_id| value_map[field_id].to_s.to_f },
+          totals: SUMMARY_FIELDS.transform_values { |field_id| decimal_amount(value_map[field_id]) },
           overview_values: overview_values,
           item_count: items.length,
           canceled_item_count: counts.fetch(:canceled, 0),
@@ -325,7 +327,7 @@ module RedmineAmanatMigration
             if %w[enumeration list].include?(field&.field_format)
               display_number(field, value)
             elsif %w[float].include?(field&.field_format)
-              value.to_s.to_f
+              decimal_amount(value)
             elsif %w[int].include?(field&.field_format)
               value.to_s.to_i
             else
@@ -393,9 +395,9 @@ module RedmineAmanatMigration
         target_stats = target_positions.transform_values do |target|
           values = target_position_values.fetch(target.id, {})
           {
-            totals: SUMMARY_FIELDS.transform_values { |field_id| values[field_id].to_s.to_f },
-            annual_budget: values[OVERVIEW_FIELDS[:annual_budget]].to_s.to_f,
-            remaining_budget: values[OVERVIEW_FIELDS[:remaining_budget]].to_s.to_f
+            totals: SUMMARY_FIELDS.transform_values { |field_id| decimal_amount(values[field_id]) },
+            annual_budget: decimal_amount(values[OVERVIEW_FIELDS[:annual_budget]]),
+            remaining_budget: decimal_amount(values[OVERVIEW_FIELDS[:remaining_budget]])
           }
         end
         details = items.map do |item|
@@ -421,9 +423,9 @@ module RedmineAmanatMigration
                                       if source_amount.blank? || target_amount.blank?
                                         [key, nil]
                                       else
-                                        before_amount = source_amount.to_f.round(3)
-                                        after_amount = target_amount.to_f.round(3)
-                                        matches = (before_amount - after_amount).abs < 0.001
+                                        before_amount = decimal_amount(source_amount)
+                                        after_amount = decimal_amount(target_amount)
+                                        matches = (before_amount - after_amount).abs < BigDecimal('0.001')
                                         [key, { before: before_amount, after: after_amount, matches: matches }]
                                       end
                                     end
@@ -580,7 +582,7 @@ module RedmineAmanatMigration
 
       overview_values = OVERVIEW_FIELDS.transform_values do |field_id|
         if [OVERVIEW_FIELDS[:annual_budget], OVERVIEW_FIELDS[:remaining_budget]].include?(field_id)
-          position.custom_field_value(field_id).to_s.to_f
+          decimal_amount(position.custom_field_value(field_id))
         else
           position.custom_field_value(field_id).to_s.to_i
         end
@@ -594,7 +596,7 @@ module RedmineAmanatMigration
         budget_key: config[:budget_key],
         general_number: display_number(number_fields_by_id[number_field_ids[0]], config[:general_number]),
         sub_number: display_number(number_fields_by_id[number_field_ids[1]], config[:sub_number]),
-        totals: SUMMARY_FIELDS.transform_values { |field_id| position.custom_field_value(field_id).to_s.to_f },
+        totals: SUMMARY_FIELDS.transform_values { |field_id| decimal_amount(position.custom_field_value(field_id)) },
         overview_values: overview_values,
         items: work_rows,
         counts: {
@@ -785,8 +787,14 @@ module RedmineAmanatMigration
       }
     end
 
+    # Exact money value for display and comparison: BigDecimal rounded to three
+    # places. Blank or unparsable text counts as zero, like String#to_f did.
+    def decimal_amount(value)
+      (DecimalValue.parse(value) || BigDecimal('0')).round(3)
+    end
+
     def fully_paid?(unpaid_value, status)
-      return false unless unpaid_value.to_s.to_f.zero?
+      return false unless decimal_amount(unpaid_value).zero?
 
       name = Configuration.normalize_status_name(status&.name)
       name.include?('مسدد كلي') || name.include?('تسديد كلي') || name.include?('مكتمل')

@@ -3,8 +3,8 @@
 <%= render 'project_header' %>
 <div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page amanat-financial-alerts-page" dir="rtl">
   <% alert_rows = @positions.map do |row|
-       remaining = (row[:overview_values][:annual_budget].to_f - row[:totals][:observed].to_f).round(3)
-       savings = (row[:totals][:observed].to_f - row[:totals][:referral].to_f).round(3)
+       remaining = (BigDecimal(row[:overview_values][:annual_budget].to_s) - BigDecimal(row[:totals][:observed].to_s)).round(3)
+       savings = (BigDecimal(row[:totals][:observed].to_s) - BigDecimal(row[:totals][:referral].to_s)).round(3)
        row.merge(alert_remaining: remaining, alert_savings: savings)
      end
      negative_remaining_rows = alert_rows.select { |row| row[:alert_remaining].negative? }
