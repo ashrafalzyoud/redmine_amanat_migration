@@ -149,6 +149,7 @@ class AmanatMigrationsController < ApplicationController
   def project_statistics
     @amanat_section = :statistics
     load_dashboard_positions
+    @positions = RedmineAmanatMigration::FinancialReports.with_item_stats(@positions) if @positions.respond_to?(:map)
   end
 
   def project_budget_links

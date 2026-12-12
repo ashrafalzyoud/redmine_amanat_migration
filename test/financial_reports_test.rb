@@ -181,4 +181,29 @@ class FinancialAlertsTest < Minitest::Test
     found = R.alerts([row(1, budget: BigDecimal('0.3'), observed: BigDecimal('0.1') + BigDecimal('0.2'))], defaults)
     assert_empty found[:remaining], '0.1 + 0.2 must equal 0.3 exactly'
   end
+
+  def d(value) = BigDecimal(value.to_s)
+
+  def test_item_stats_counts_and_percentages
+    items = [
+      [1, d(0), d(0)],      # not submitted
+      [52, d(0), d(0)],     # canceled
+      [2, d(80), d(0)],     # referred, nothing paid: supply
+      [7, d(100), d(40)],   # partial
+      [8, d(50), d(50)],    # fully paid
+      [2, d(0), d(0)]       # submitted, not referred
+    ]
+    stats = RedmineAmanatMigration::FinancialReports.item_stats(items)
+    assert_equal({ total: 6, canceled: 1, window: 5, not_submitted: 1, submitted: 4, referred: 3, not_referred: 1,
+                   supply: 1, partial: 1, fully_paid: 1 }, stats.slice(:total, :canceled, :window, :not_submitted, :submitted, :referred, :not_referred, :supply, :partial, :fully_paid))
+    assert_equal BigDecimal('80.0'), stats[:plan_percent]
+    assert_equal BigDecimal('60.0'), stats[:referral_percent]
+    assert_equal BigDecimal('20.0'), stats[:achievement_percent]
+  end
+
+  def test_item_stats_of_an_empty_position_is_all_zero
+    stats = RedmineAmanatMigration::FinancialReports.item_stats([])
+    assert_equal 0, stats[:window]
+    assert_equal BigDecimal('0'), stats[:plan_percent]
+  end
 end

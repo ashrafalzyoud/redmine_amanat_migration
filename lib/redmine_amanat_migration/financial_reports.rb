@@ -69,6 +69,57 @@ module RedmineAmanatMigration
       values.sum(BigDecimal('0')) { |_id, v| v.fetch(referral_id, BigDecimal('0')).positive? ? v.fetch(observed_id, BigDecimal('0')) : BigDecimal('0') }
     end
 
+    CANCELED_STATUS = 52
+    NOT_SUBMITTED_STATUS = 1
+    PARTIAL_PAID_STATUS = 7
+    FULLY_PAID_STATUS = 8
+
+    # Pure counts for the statistics screen. items = [[status_id, referral, paid], ...]
+    # (referral and paid are decimals). Nothing here touches the database.
+    def self.item_stats(items)
+      total = items.length
+      canceled = items.count { |status, _r, _p| status == CANCELED_STATUS }
+      window = total - canceled
+      not_submitted = items.count { |status, _r, _p| status == NOT_SUBMITTED_STATUS }
+      submitted = window - not_submitted
+      referred = items.count { |_s, referral, _p| referral.positive? }
+      stats = {
+        total: total, canceled: canceled, window: window, not_submitted: not_submitted, submitted: submitted,
+        referred: referred, not_referred: submitted - referred,
+        supply: items.count { |_s, referral, paid| referral.positive? && !paid.positive? },
+        partial: items.count { |status, _r, _p| status == PARTIAL_PAID_STATUS },
+        fully_paid: items.count { |status, _r, _p| status == FULLY_PAID_STATUS }
+      }
+      stats[:plan_percent] = percent_of(submitted, window)
+      stats[:referral_percent] = percent_of(referred, window)
+      stats[:achievement_percent] = percent_of(stats[:fully_paid], window)
+      stats
+    end
+
+    def self.percent_of(part, whole)
+      whole.to_i.zero? ? BigDecimal('0') : (BigDecimal(part.to_s) / BigDecimal(whole.to_s) * 100).round(1)
+    end
+
+    # Database-bound: loads one position's items, their status, referral and paid values.
+    def self.position_item_stats(position)
+      config = RedmineMyRules::Configuration
+      trust = config.tender_tracker_ids(:trust).include?(position.custom_field_value(448).to_i)
+      ids = RedmineMyRules::Services::TenderFinancialRefresh.position_item_scope(position, trust).distinct.pluck('issues.id')
+      return item_stats([]) if ids.empty?
+
+      referral_id = config.tender_field_id(:referral)
+      paid_id = config.tender_field_id(:paid)
+      values = ::CustomValue.where(customized_type: 'Issue', customized_id: ids, custom_field_id: [referral_id, paid_id])
+                            .pluck(:customized_id, :custom_field_id, :value)
+                            .each_with_object(Hash.new { |h, k| h[k] = {} }) { |(id, field, value), h| h[id][field] = dec(value) }
+      zero = BigDecimal('0')
+      item_stats(::Issue.where(id: ids).pluck(:id, :status_id).map { |id, status| [status, values[id].fetch(referral_id, zero), values[id].fetch(paid_id, zero)] })
+    end
+
+    def self.with_item_stats(rows)
+      rows.map { |row| row[:issue] ? row.merge(item_stats: position_item_stats(row[:issue])) : row }
+    end
+
     # Rows with :referred_observed added (a read; nothing is written).
     def self.with_referred_observed(rows)
       rows.map { |row| row[:issue] ? row.merge(referred_observed: referred_observed(row[:issue])) : row }
