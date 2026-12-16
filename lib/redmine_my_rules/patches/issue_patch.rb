@@ -11,7 +11,7 @@ module RedmineMyRules
       end
 
       def auto_watcher?(user)
-        return false if @redmine_my_rules_watchers_managed && !user.admin?
+        return false if @redmine_my_rules_watchers_managed
 
         super
       end

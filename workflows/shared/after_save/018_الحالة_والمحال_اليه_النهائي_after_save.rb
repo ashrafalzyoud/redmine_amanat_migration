@@ -1,9 +1,23 @@
 return unless persisted?
 
+# Watchers are groups only: no individual user stays on an issue (admins included).
+# A removed non-admin person is replaced by his limited groups that are members of the project.
+# Groups that can see every issue of this tracker are removed. Limited groups stay.
+# Protected: the project's group (custom field 602) on tender trackers and group 629 on tracker 121.
+tender_trackers = [121, 122, 123, 124, 232, 233, 234, 235]
+protected_ids = []
+project_group_id = project.custom_field_value(602).to_i
+protected_ids << project_group_id if project_group_id.positive? && tender_trackers.include?(tracker_id.to_i)
+protected_ids << 629 if tracker_id.to_i == 121
+
+member_roles = lambda do |group_id|
+  (Member.find_by(project_id: project_id, user_id: group_id)&.roles || []).to_a
+end
+
 # A principal who can see every issue for this tracker does not need to watch it.
 can_view_all = lambda do |principal|
   roles = if principal.is_a?(Group)
-            Member.find_by(project_id: project_id, user_id: principal.id)&.roles || []
+            member_roles.call(principal.id)
           else
             principal.roles_for_project(project)
           end
@@ -14,22 +28,34 @@ can_view_all = lambda do |principal|
 end
 
 watcher_ids = watchers.pluck(:user_id)
-required_ids = [assigned_to_id, author_id].compact.uniq
 removals = []
+additions = []
 
-Principal.where(id: watcher_ids | required_ids).each do |principal|
-  next unless principal.is_a?(User) || principal.is_a?(Group)
-  next if principal.is_a?(User) && principal.admin?
-
+Principal.where(id: watcher_ids | [assigned_to_id].compact).each do |principal|
   watching = watcher_ids.include?(principal.id)
-  needs_watcher = required_ids.include?(principal.id) && !can_view_all.call(principal)
-  if needs_watcher
-    can_watch = principal.is_a?(Group) ? principal.givable? : principal.active?
-    add_watcher(principal) if can_watch && !watching
-  elsif watching
+
+  if principal.is_a?(Group)
+    next if protected_ids.include?(principal.id)
+
+    if can_view_all.call(principal)
+      removals << principal.id if watching
+    elsif principal.id == assigned_to_id && !watching && principal.givable?
+      additions << principal
+    end
+  elsif principal.is_a?(User) && watching
     removals << principal.id
+    next if principal.admin? || can_view_all.call(principal)
+
+    principal.groups.each do |group|
+      next if protected_ids.include?(group.id)
+      next if member_roles.call(group.id).empty? || can_view_all.call(group)
+
+      additions << group if group.givable?
+    end
   end
 end
+
+additions.uniq(&:id).each { |group| add_watcher(group) unless watcher_ids.include?(group.id) }
 
 if removals.any?
   watchers.where(user_id: removals).delete_all

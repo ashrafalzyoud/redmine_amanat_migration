@@ -15,6 +15,12 @@ end
 class User < Principal
   alias admin? admin
 
+  attr_writer :groups
+
+  def groups
+    @groups || []
+  end
+
   def roles_for_project(_project)
     roles
   end
@@ -49,6 +55,10 @@ class WatcherPolicyTest < Minitest::Test
   Project = Struct.new(:enabled) do
     def module_enabled?(name)
       enabled && name == 'shared_rules'
+    end
+
+    def custom_field_value(_id)
+      nil
     end
   end
 
@@ -85,31 +95,77 @@ class WatcherPolicyTest < Minitest::Test
     @all = Role.new('all', 128)
   end
 
-  def test_after_save_reconciles_legacy_projects_and_native_auto_watch_cannot_undo_it
+  def test_after_save_keeps_groups_only_and_native_auto_watch_cannot_undo_it
     author = User.new(1, [@limited], false)
     assignee = Group.new(2, [@limited], false)
-    old_assignee = Group.new(3, [@limited], false)
+    manual_limited = Group.new(3, [@limited], false)
     full_visibility = User.new(4, [@all], false)
     admin = User.new(5, [@all], true)
-    Principal.records = [author, assignee, old_assignee, full_visibility, admin]
+    Principal.records = [author, assignee, manual_limited, full_visibility, admin]
     issue = Issue.new(2, 1, [3, 4, 5], Project.new(true))
 
     assert Runner.call(issue, :after_save)
-    assert_equal [1, 2, 5], issue.watcher_ids.sort
+    # persons (admin included) are removed, the limited manual group stays, the assignee group is added
+    assert_equal [2, 3], issue.watcher_ids.sort
     refute issue.send(:auto_watcher?, full_visibility)
-    assert issue.send(:auto_watcher?, admin)
+    refute issue.send(:auto_watcher?, admin)
     assert Runner.call(issue, :after_save)
-    assert_equal [1, 2, 5], issue.watcher_ids.sort
+    assert_equal [2, 3], issue.watcher_ids.sort
+  end
+
+  def test_limited_person_is_replaced_by_his_limited_groups
+    limited_group = Group.new(7, [@limited], false)
+    view_all_group = Group.new(8, [@all], false)
+    person = User.new(1, [@limited], false)
+    person.groups = [limited_group, view_all_group]
+    Principal.records = [person, limited_group, view_all_group]
+    issue = Issue.new(nil, 1, [1, 8], Project.new(true))
+
+    assert Runner.call(issue, :after_save)
+    # the person goes, his limited group comes, the group that sees everything goes
+    assert_equal [7], issue.watcher_ids.sort
+  end
+
+  def test_admin_and_full_visibility_person_get_no_replacement_groups
+    group = Group.new(7, [@limited], false)
+    admin = User.new(5, [@limited], true)
+    admin.groups = [group]
+    viewer = User.new(4, [@all], false)
+    viewer.groups = [group]
+    Principal.records = [admin, viewer, group]
+    issue = Issue.new(nil, nil, [4, 5], Project.new(true))
+
+    assert Runner.call(issue, :after_save)
+    assert_empty issue.watcher_ids
+  end
+
+  def test_protected_project_group_and_central_group_are_not_removed
+    project = Project.new(true)
+    project.define_singleton_method(:custom_field_value) { |_id| 602 }
+    project_group = Group.new(602, [@all], false)
+    central_group = Group.new(629, [@all], false)
+    Principal.records = [project_group, central_group]
+    issue = Issue.new(nil, nil, [602, 629], project)
+    issue.define_singleton_method(:tracker) { 121 }
+
+    assert Runner.call(issue, :after_save)
+    assert_equal [602, 629], issue.watcher_ids.sort
   end
 
   def test_visibility_is_checked_for_the_issue_tracker_and_for_group_project_membership
-    author = User.new(1, [Role.new('all', 129)], false)
     assignee = Group.new(2, [@all], false)
-    Principal.records = [author, assignee]
+    Principal.records = [assignee]
     issue = Issue.new(2, 1, [2], Project.new(true))
 
     assert Runner.call(issue, :after_save)
-    assert_equal [1], issue.watcher_ids
+    assert_empty issue.watcher_ids
+
+    other_tracker_assignee = Group.new(3, [Role.new('all', 129)], false)
+    Principal.records = [other_tracker_assignee]
+    issue = Issue.new(3, 1, [], Project.new(true))
+
+    assert Runner.call(issue, :after_save)
+    assert_equal [3], issue.watcher_ids
   end
 
   def test_outside_shared_rule_scope_leaves_native_watchers_alone
