@@ -15,8 +15,20 @@ module RedmineMyRules
       POLICY_SKIP = 'skip_my_rules'
       CACHE_SECONDS = 30
 
+      JOIN_TABLE = 'custom_workflows_projects'
+      # Custom Workflows names that differ from the My Rules name for the same rule.
+      ALIASES = {
+        'تدقيق مبالغ شركة ودفعة عطاءات لعدم التجاوز' => ['التحقق المالي للتسديد والأمانات والشركات والدفعات'],
+        'مسدد عطاء جديد' => ['طريقة احتساب مسدد العطاءات'],
+        'مرفوع لتسديد جديد' => ['طريقة مرفوع تسديد عطاءات'],
+        'محال جديد' => ['طريقة احتساب احالة العطاء']
+      }.freeze
+      WATCHER_NAME = /watcher/i.freeze
+      WATCHER_RULE_KEYS = %w[018_85c4d3e2 018_procurement_assignment].freeze
+
+      # A trailing " v2" marks the faster copy of a Custom Workflows rule; it is the same rule.
       def normalize(name)
-        name.to_s.gsub(/[[:space:]]+/, ' ').strip
+        name.to_s.gsub(/[[:space:]]+/, ' ').strip.sub(/ v2\z/i, '').strip
       end
 
       def model
@@ -108,14 +120,68 @@ module RedmineMyRules
 
       def reset_cache!
         @active_names_cache = nil
+        @scope_index_cache = nil
         @skip_logged = nil
       end
 
+      # My Rules names covered by one Custom Workflows rule name.
+      def my_rule_names_for(custom_name)
+        n = normalize(custom_name)
+        names = [n] + Array(ALIASES.transform_keys { |k| normalize(k) }[n]).map { |x| normalize(x) }
+        if custom_name.to_s.match?(WATCHER_NAME)
+          by_key = WorkflowRunner::MANIFEST.to_h { |item| [item.fetch('key'), normalize(item.fetch('name'))] }
+          names += WATCHER_RULE_KEYS.filter_map { |k| by_key[k] }
+        end
+        names.uniq
+      end
+
+      # { my_rule_name => { all: bool, ids: Set } } of active Custom Workflows,
+      # cached briefly. Without the project columns a rule counts as global.
+      def scope_index
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        cached = @scope_index_cache
+        return cached[:index] if cached && now - cached[:at] < CACHE_SECONDS
+
+        index = build_scope_index
+        @scope_index_cache = { index: index, at: now }
+        index
+      end
+
+      def build_scope_index
+        klass = model
+        return {} unless klass
+
+        scope = klass.column_names.include?('active') ? klass.where(active: true) : klass.all
+        scoped = klass.column_names.include?('is_for_all') && klass.respond_to?(:connection) &&
+                 klass.connection.table_exists?(JOIN_TABLE)
+        rows = scoped ? scope.pluck(:id, :name, :is_for_all) : scope.pluck(:name).map { |n| [nil, n, true] }
+        links = Hash.new { |h, k| h[k] = [] }
+        if scoped
+          klass.connection.select_rows("SELECT custom_workflow_id, project_id FROM #{JOIN_TABLE}").each { |wid, pid| links[wid.to_i] << pid.to_i }
+        end
+        index = {}
+        rows.each do |id, name, for_all|
+          my_rule_names_for(name).each do |rule_name|
+            entry = (index[rule_name] ||= { all: false, ids: Set.new })
+            if for_all || !scoped
+              entry[:all] = true
+            else
+              entry[:ids].merge(links[id.to_i])
+            end
+          end
+        end
+        index
+      rescue StandardError
+        {}
+      end
+
       # True when My Rules must not run this rule because Custom Workflows runs it.
-      def skip?(rule_name)
+      # With a project id, only a Custom Workflows rule that applies to that project counts.
+      def skip?(rule_name, project_id = nil)
         return false unless policy == POLICY_SKIP
 
-        skipped = active_names.include?(normalize(rule_name))
+        entry = scope_index[normalize(rule_name)]
+        skipped = !entry.nil? && (project_id.nil? || project_id.to_i <= 0 || entry[:all] || entry[:ids].include?(project_id.to_i))
         log_skip_once(rule_name) if skipped
         skipped
       rescue StandardError

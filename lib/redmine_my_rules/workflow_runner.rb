@@ -60,7 +60,7 @@ module RedmineMyRules
             next unless enabled_for_project?(workflow, object, topic: script_topic(workflow, relative_path))
             next unless trigger_fields_changed?(workflow, object, event)
             # A same-named Custom Workflows rule already runs it (opt-in policy).
-            next if Services::DuplicateRuleCheck.skip?(workflow.fetch('name'))
+            next if Services::DuplicateRuleCheck.skip?(workflow.fetch('name'), project_id(object))
 
             perf_token = Services::PerformanceMonitor.start if defined?(Services::PerformanceMonitor)
             rule_error = nil
