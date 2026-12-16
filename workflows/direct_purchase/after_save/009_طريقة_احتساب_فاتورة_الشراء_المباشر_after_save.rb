@@ -1,21 +1,19 @@
-# Change the tracker_id number to your bill tracker_id:
-abd40 = nil
-abd41 = nil
-abd42 = nil
-if tracker_id==162  && @issue && status_id==33
+# The rollup (FinancialRollups) has already written paid/referral/unpaid/savings on the company.
+# When a direct-purchase invoice becomes paid, the company is fully paid (8) once nothing is left
+# unpaid, otherwise it stays in progress (7).
+invoice_tracker = RedmineMyRules::Configuration.id(:trackers, :direct_purchase)
+paid_status = RedmineMyRules::Configuration.id(:statuses, :paid)
 
-@company_issue = @issue.parent if @issue.parent
-end
-if  !self.parent.nil? &&  self.root.redmine_my_rules_no_open_descendants? && tracker_id == 162 && status_id == 33 && @issue.parent&.custom_field_value(293).present?
-abd40= RedmineMyRules::Services::FinancialMath.money(@issue.parent&.custom_field_value(293)) 
-abd41 = RedmineMyRules::Services::FinancialMath.money(@issue.parent&.custom_field_value(294))
-abd42 = RedmineMyRules::Services::FinancialMath.money(@issue.parent&.custom_field_value(292))
-
-if abd40 == 0 && abd41==abd42
-        @issue.parent.update({:status_id=>8})
-end
-end
-if tracker_id == 162 && status_id == 33 && @issue.parent && abd40&.nonzero?
-        @issue.parent.update({:status_id=>7})
-
+if tracker_id == invoice_tracker && status_id == paid_status && parent_id
+  company = Issue.find_by(id: parent_id)
+  unpaid_field = RedmineMyRules::Configuration.id(:fields, :unpaid_amount)
+  stored_unpaid = company && CustomValue.where(customized_type: 'Issue', customized_id: company.id,
+                                               custom_field_id: unpaid_field).pick(:value)
+  unless stored_unpaid.nil?
+    unpaid = RedmineMyRules::Services::FinancialMath.money(stored_unpaid)
+    new_status = RedmineMyRules::Configuration.id(:statuses, unpaid <= 0 ? :item_fully_paid : :item_partially_paid)
+    if company.status_id != new_status && !company.update(status_id: new_status)
+      Rails.logger.warn("[redmine_my_rules] company ##{company.id} status not changed: #{company.errors.full_messages.join(', ')}")
+    end
+  end
 end
