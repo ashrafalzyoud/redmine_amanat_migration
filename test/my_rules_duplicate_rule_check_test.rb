@@ -156,4 +156,37 @@ class DuplicateRuleSkipPolicyTest < DuplicateRuleCheckTest
   ensure
     FakeCustomWorkflow.singleton_class.send(:define_method, :where, original) if original
   end
+
+  def test_v2_suffix_counts_as_the_same_rule
+    policy!('skip_my_rules')
+    install([{ name: "#{a_real_rule_name} v2", active: true }])
+    assert C.skip?(a_real_rule_name)
+  end
+
+  def test_alias_and_watcher_names_map_to_my_rules
+    policy!('skip_my_rules')
+    install([{ name: 'مسدد عطاء جديد', active: true }, { name: 'watcher fixed v2', active: true }])
+    assert C.skip?('طريقة احتساب مسدد العطاءات')
+    assert C.skip?('الحالة والمحال اليه النهائي')
+    assert C.skip?('الحالة والمحال إليه النهائي للمشتريات')
+    refute C.skip?('طريقة مرفوع تسديد عطاءات')
+  end
+
+  def test_project_scoped_workflow_skips_only_its_projects
+    policy!('skip_my_rules')
+    install([{ name: a_real_rule_name, active: true }])
+    C.reset_cache!
+    index = { C.normalize(a_real_rule_name) => { all: false, ids: Set.new([5]) } }
+    C.stub(:scope_index, index) do
+      assert C.skip?(a_real_rule_name, 5)
+      refute C.skip?(a_real_rule_name, 6)
+      assert C.skip?(a_real_rule_name)
+    end
+  end
+
+  def test_workflow_for_all_projects_skips_every_project
+    policy!('skip_my_rules')
+    index = { C.normalize(a_real_rule_name) => { all: true, ids: Set.new } }
+    C.stub(:scope_index, index) { assert C.skip?(a_real_rule_name, 99) }
+  end
 end
