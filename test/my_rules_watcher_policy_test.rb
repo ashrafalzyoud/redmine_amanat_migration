@@ -31,6 +31,10 @@ class User < Principal
 end
 
 class Group < Principal
+  def self.find_by(id:)
+    Principal.records.find { |principal| principal.is_a?(Group) && principal.id == id }
+  end
+
   def givable?
     true
   end
@@ -60,6 +64,8 @@ class WatcherPolicyTest < Minitest::Test
     def custom_field_value(_id)
       nil
     end
+
+    def identifier = 'at-16'
   end
 
   class Issue < Struct.new(:assigned_to_id, :author_id, :watcher_ids, :project)
@@ -70,6 +76,7 @@ class WatcherPolicyTest < Minitest::Test
     def tracker = 128
     def tracker_id = tracker
     def watchers = self
+    def parent = nil
     def pluck(field) = field == :user_id ? watcher_ids.dup : []
     def watcher_users = self
     def reset = nil
@@ -151,6 +158,17 @@ class WatcherPolicyTest < Minitest::Test
     assert Runner.call(issue, :after_save)
     assert_equal [602, 629], issue.watcher_ids.sort
   end
+
+  def test_central_tender_group_629_is_added_on_listed_projects
+    central = Group.new(629, [@limited], false)
+    Principal.records = [central]
+    issue = Issue.new(nil, nil, [], Project.new(true))
+    issue.define_singleton_method(:tracker) { 121 }
+
+    assert Runner.call(issue, :after_save)
+    assert_equal [629], issue.watcher_ids
+  end
+
 
   def test_visibility_is_checked_for_the_issue_tracker_and_for_group_project_membership
     assignee = Group.new(2, [@all], false)
