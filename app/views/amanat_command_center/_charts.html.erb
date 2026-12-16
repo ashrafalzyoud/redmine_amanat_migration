@@ -20,11 +20,12 @@
   <h3>كل مجموع كنسبة من المخصص</h3>
   <% if allocation.positive? %>
     <% @chart_bars.each do |bar| %>
-      <% width = [[bar[:percent], 0].max, 100].min %>
+      <% percent = bar[:percent].to_d %>
+      <% width = [[percent, BigDecimal('0')].max, BigDecimal('100')].min %>
       <div class="amanat-chart-row">
         <span><%= bar[:label] %></span>
-        <div class="amanat-chart-track"><div class="amanat-chart-fill <%= bar[:percent] > 100 ? 'is-high' : '' %>" style="width: <%= width.to_s('F') %>%"></div></div>
-        <span class="amanat-chart-value"><%= bar[:percent].to_s('F') %>%</span>
+        <div class="amanat-chart-track"><div class="amanat-chart-fill <%= percent > 100 ? 'is-high' : '' %>" style="width: <%= width.to_s('F') %>%"></div></div>
+        <span class="amanat-chart-value"><%= percent.to_s('F') %>%</span>
       </div>
     <% end %>
   <% else %>
@@ -34,12 +35,13 @@
 <div class="amanat-chart" role="img" aria-label="أعلى المواقف استهلاكاً للمخصص">
   <h3>أعلى <%= @chart_top.size %> مواقف استهلاكاً للمخصص</h3>
   <% @chart_top.each do |row| %>
-    <% width = [[row[:percent], 0].max, 100].min %>
-    <% tone = row[:percent] > 100 ? 'is-high' : (row[:percent] >= 90 ? 'is-mid' : '') %>
+    <% percent = row[:percent].to_d %>
+    <% width = [[percent, BigDecimal('0')].max, BigDecimal('100')].min %>
+    <% tone = percent > 100 ? 'is-high' : (percent >= 90 ? 'is-mid' : '') %>
     <div class="amanat-chart-row">
       <span><%= link_to "##{row[:id]}", issue_path(row[:id]) %></span>
       <div class="amanat-chart-track"><div class="amanat-chart-fill <%= tone %>" style="width: <%= width.to_s('F') %>%"></div></div>
-      <span class="amanat-chart-value"><%= row[:percent].to_s('F') %>%</span>
+      <span class="amanat-chart-value"><%= percent.to_s('F') %>%</span>
     </div>
   <% end %>
   <% if @chart_top.empty? %><p class="amanat-muted">لا توجد مواقف بمخصص موجب.</p><% end %>
