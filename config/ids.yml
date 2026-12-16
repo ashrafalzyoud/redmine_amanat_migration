@@ -15,6 +15,7 @@ statuses:
   payment_canceled: 53
   item_migrated: 105
   item_fully_paid: 8
+  item_partially_paid: 7
   item_canceled: 52
   company_fully_paid: 28
   company_terminated: 29
