@@ -6,7 +6,7 @@ manual_statuses = [239, 1, 3, 29, 30, 40, 42, 49, 52, 53, 66, 78, 79, 80]
 allowed_assignees = [
   241, 223, 239, 240, 222, 209, 210, 211, 197, 196, 195, 194,
   193, 189, 190, 191, 192, *(6..34),
-  46, 48, 49, 51, 53, 54, 55, 71, 149, 305, 242
+  46, 48, 49, 51, 53, 54, 55, 71, 149, 305, 242, 281, 282
 ]
 assignee_by_field = { '25' => 59, '26' => 60, '24' => 58, '23' => 57, '539' => 236 }
 assignee_by_status = {
@@ -49,7 +49,7 @@ target_assignee_id = case status_id
                        case tracker_id
                        when 121 then 70
                        when 122 then 69
-                       when 123, 124, 232, 233, 234, 235 then assignee_by_field[routing_value]
+                       when 123, 124, 232, 233, 234, 235 then assignee_by_field[routing_value] || 57
                        end
                      else
                        assignee_by_status[status_id]

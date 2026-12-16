@@ -137,6 +137,38 @@ class AssigneeMappingTest < Minitest::Test
     reset_settings!
   end
 
+  def test_arzaq_direct_purchase_status_43_goes_to_group_236_in_listed_projects
+    issue = FakeIssue.new(status: 43, tracker: 162, fields: { 12 => '25' })
+    issue.project.define_singleton_method(:identifier) { 'dir-407' }
+    run_rule(issue)
+    assert_equal 236, issue.assigned_to_id
+
+    other = FakeIssue.new(status: 43, tracker: 162, fields: { 12 => '25' })
+    other.project.define_singleton_method(:identifier) { 'dir-1' }
+    run_rule(other)
+    assert_equal 59, other.assigned_to_id
+  end
+
+  def test_status_41_and_tender_trackers_fall_back_to_group_57_without_field_value
+    issue = FakeIssue.new(status: 41, tracker: 1, fields: { 10 => '', 12 => '' })
+    run_rule(issue)
+    assert_equal 57, issue.assigned_to_id
+
+    (9..17).each do |status|
+      tender = FakeIssue.new(status: status, tracker: 123, fields: { 12 => '' })
+      run_rule(tender, procurement_path)
+      assert_equal 57, tender.assigned_to_id, "status=#{status}"
+    end
+  end
+
+  def test_groups_281_and_282_are_allowed_manual_assignees
+    [281, 282].each do |group_id|
+      issue = FakeIssue.new(status: 1, assigned_to: group_id)
+      run_rule(issue)
+      assert_empty issue.errors, "group #{group_id}"
+    end
+  end
+
   def test_manual_statuses_take_the_assignee_from_integer_field_602
     [SCRIPT_PATH, procurement_path].each do |path|
       [239, 1, 3, 29, 30, 40, 42, 49, 52, 53, 66, 78, 79, 80].each do |status|
