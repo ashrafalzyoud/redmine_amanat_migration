@@ -167,4 +167,8 @@ class CommandCenterFiltersAndGuideTest < Minitest::Test
       assert_includes guide, name
     end
   end
+
+  def test_command_center_counts_active_projects_only
+    assert_includes read('app/controllers/amanat_command_center_controller.rb'), 'Project::STATUS_ACTIVE'
+  end
 end

@@ -5,7 +5,8 @@ class AmanatCommandCenterController < ApplicationController
 
   def index
     tracker = RedmineMyRules::Configuration.id(:trackers, :tender_financial_position)
-    scope = Issue.where(tracker_id: tracker)
+    # Active projects only: closed and archived projects are left out.
+    scope = Issue.where(tracker_id: tracker, project_id: Project.where(status: Project::STATUS_ACTIVE).select(:id))
     load_project_filters
     scope = scope.where(project_id: @filtered_project_ids) if @filtered_project_ids
     @projects = Project.where(id: scope.select(:project_id)).order(:name).pluck(:name, :id)
