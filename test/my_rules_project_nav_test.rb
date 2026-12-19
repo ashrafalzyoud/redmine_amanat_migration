@@ -139,3 +139,32 @@ class CommandCenterBackLinkTest < Minitest::Test
     assert_includes File.read(File.join(ROOT, 'app/views/amanat_command_center/_back.html.erb'), encoding: 'UTF-8'), 'amanat_command_center_path'
   end
 end
+
+class CommandCenterFiltersAndGuideTest < Minitest::Test
+  ROOT = File.expand_path('..', __dir__)
+
+  def read(path) = File.read(File.join(ROOT, path), encoding: 'UTF-8')
+
+  def test_project_filters_use_the_three_project_fields
+    source = read('app/controllers/amanat_command_center_controller.rb')
+    assert_includes source, '542 => '
+    assert_includes source, '561 => '
+    assert_includes source, '570 => '
+    assert_includes source, "customized_type: 'Project'"
+  end
+
+  def test_view_keeps_filters_in_paging_and_simulation
+    view = read('app/views/amanat_command_center/index.html.erb')
+    assert_includes view, 'pf: @filters'
+    assert_includes view, 'pf[#{id}]'
+    assert_includes view, 'amanat_command_center_guide_path'
+  end
+
+  def test_guide_route_and_every_screen_documented
+    assert_includes read('config/routes.rb'), 'amanat_command_center_guide'
+    guide = read('app/views/amanat_command_center/guide.html.erb')
+    ['مطابقة الأرصدة', 'مركز التدقيق', 'مركز الرقابة المالية', 'التتبع المالي', 'متابعة التحديثات', 'الأداء', 'مدير القواعد'].each do |name|
+      assert_includes guide, name
+    end
+  end
+end

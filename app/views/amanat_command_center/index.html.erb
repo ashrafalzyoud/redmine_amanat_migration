@@ -1,21 +1,24 @@
 <div dir="rtl"><h2>مركز القيادة المالية</h2>
 <p>الموقف المالي المخزن حالياً؛ المحاكاة للقراءة فقط وليست موافقة على الصرف. لا يعاد احتساب شجرة الطلبات.</p>
-<p><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %> | <%= link_to 'الأداء', amanat_performance_path %> | <%= link_to 'متابعة التحديثات', amanat_followups_path %> | <%= link_to 'التتبع المالي', amanat_financial_trace_path %> | <%= link_to 'مدير القواعد', amanat_rules_manager_path %></p>
+<p><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %> | <%= link_to 'الأداء', amanat_performance_path %> | <%= link_to 'متابعة التحديثات', amanat_followups_path %> | <%= link_to 'التتبع المالي', amanat_financial_trace_path %> | <%= link_to 'مدير القواعد', amanat_rules_manager_path %> | <%= link_to 'دليل الاستخدام', amanat_command_center_guide_path %></p>
 <%= form_tag amanat_command_center_path, method: :get do %>
-<%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %><%= submit_tag 'عرض' %>
+<p>
+<% @filter_fields.each do |id, label, options| %><label><%= label %> <%= select_tag "pf[#{id}]", options_for_select(options, @filters[id.to_s]), include_blank: 'الكل' %></label> <% end %>
+<label>المشروع <%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %></label>
+<%= submit_tag 'عرض' %> <%= link_to 'مسح التصفية', amanat_command_center_path %></p>
 <% end %>
 <p>عدد المواقف: <%= number_with_delimiter(@count) %></p>
 <%= render partial: 'amanat_command_center/charts' %>
 <table class="list"><thead><tr><th>ID الموقف</th><th>حقل بند الموازنة</th><th>سنة المخصص</th><th>رقم البند العام</th><th>رقم البند الفرعي</th><th>نوع البند</th><th>المفتاح</th><th>المخصص</th><th>المرصود</th><th>المتبقي</th><th>محاكاة</th></tr></thead><tbody>
 <% @rows.each do |issue| %><% label = @labels.fetch(issue.id, {}); own = @values.fetch(issue.id, {}) %><tr><td><%= link_to "##{issue.id}", issue_path(issue) %></td>
 <td><%= h(label[:budget_field].presence || '—') %></td><td><%= h(label[:year].presence || '—') %></td><td><%= h(label[:general].presence || '—') %></td><td><%= h(label[:sub].presence || '—') %></td><td><%= h(label[:type].presence || '—') %></td><td><%= h(label[:key].presence || '—') %></td>
-<% [454, 456, 468].each do |id| %><td class="amanat-number"><%= own.fetch(id, nil)&.value.presence || '—' %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, page: @page, position_id: issue.id) %></td></tr><% end %>
+<% [454, 456, 468].each do |id| %><td class="amanat-number"><%= own.fetch(id, nil)&.value.presence || '—' %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page, position_id: issue.id) %></td></tr><% end %>
 </tbody></table>
-<%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, page: @page - 1) if @page > 1 %>
-<%= link_to 'التالي', amanat_command_center_path(project_id: @project_id, page: @page + 1) if @next_page %>
+<%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page - 1) if @page > 1 %>
+<%= link_to 'التالي', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page + 1) if @next_page %>
 <% if @position %><div class="box"><h3>محاكاة احتياج إضافي للموقف #<%= @position.id %></h3>
 <%= form_tag amanat_command_center_path, method: :get do %>
-<%= hidden_field_tag :project_id, @project_id %><%= hidden_field_tag :page, @page %><%= hidden_field_tag :position_id, @position.id %>
+<%= hidden_field_tag :project_id, @project_id %><% @filters.each do |id, value| %><%= hidden_field_tag "pf[#{id}]", value %><% end %><%= hidden_field_tag :page, @page %><%= hidden_field_tag :position_id, @position.id %>
 <%= text_field_tag :amount, params[:amount], placeholder: 'المبلغ الإضافي' %><%= submit_tag 'محاكاة' %>
 <% end %>
 <% if @after %><p>المتبقي المتوقع: <strong><%= @after.to_s('F') %></strong> — <%= @after.negative? ? 'تجاوز المخصص' : 'ضمن الرصيد الظاهر' %></p><% elsif params[:amount].present? %><p>لا يمكن المحاكاة: تحقق من المبلغ وحقل المتبقي.</p><% end %></div><% end %>

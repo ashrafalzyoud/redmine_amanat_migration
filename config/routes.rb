@@ -2,6 +2,7 @@
 
 RedmineApp::Application.routes.draw do
   get 'admin/amanat_migration/command_center', to: 'amanat_command_center#index', as: :amanat_command_center
+  get 'admin/amanat_migration/command_center/guide', to: 'amanat_command_center#guide', as: :amanat_command_center_guide
   get 'admin/amanat_migration/performance', to: 'amanat_performance#index', as: :amanat_performance
   post 'admin/amanat_migration/performance/snapshot', to: 'amanat_performance#snapshot', as: :amanat_performance_snapshot
   get 'admin/amanat_migration/financial_control', to: 'amanat_financial_control#index', as: :amanat_financial_control

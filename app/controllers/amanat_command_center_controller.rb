@@ -6,8 +6,11 @@ class AmanatCommandCenterController < ApplicationController
   def index
     tracker = RedmineMyRules::Configuration.id(:trackers, :tender_financial_position)
     scope = Issue.where(tracker_id: tracker)
+    load_project_filters
+    scope = scope.where(project_id: @filtered_project_ids) if @filtered_project_ids
     @projects = Project.where(id: scope.select(:project_id)).order(:name).pluck(:name, :id)
     @project_id = params[:project_id].to_i
+    @project_id = 0 unless @projects.any? { |_name, id| id == @project_id }
     scope = scope.where(project_id: @project_id) if @project_id.positive?
     @count = scope.count
     @negative = CustomValue.where(customized_type: 'Issue', customized_id: scope.select(:id), custom_field_id: 468)
@@ -38,6 +41,30 @@ class AmanatCommandCenterController < ApplicationController
     if @position && @amount
       remaining = @values.fetch(@position.id, {}).fetch(468, nil)&.value.to_s
       @after = BigDecimal(remaining) - @amount if remaining.match?(/\A-?\d+(\.\d+)?\z/)
+    end
+  end
+
+  def guide; end
+
+  # Project custom fields used to narrow the projects: managing department,
+  # purchase class and project year. Each filter keeps the projects whose value
+  # equals the chosen one; empty means all.
+  PROJECT_FILTERS = { 542 => 'الإدارة المختصة', 561 => 'صنف الشراء', 570 => 'سنة المشروع' }.freeze
+
+  def load_project_filters
+    @filters = {}
+    @filtered_project_ids = nil
+    @filter_fields = PROJECT_FILTERS.map do |id, label|
+      field = CustomField.find_by(id: id)
+      [id, label, field ? Array(field.possible_values_options).map { |o| o.is_a?(Array) ? o : [o.to_s, o.to_s] } : []]
+    end
+    PROJECT_FILTERS.each_key do |id|
+      value = params.dig(:pf, id.to_s).to_s
+      next if value.empty?
+
+      @filters[id.to_s] = value
+      ids = CustomValue.where(customized_type: 'Project', custom_field_id: id, value: value).pluck(:customized_id)
+      @filtered_project_ids = @filtered_project_ids ? (@filtered_project_ids & ids) : ids
     end
   end
 
@@ -104,5 +131,5 @@ class AmanatCommandCenterController < ApplicationController
     text = value.to_s.strip
     text.match?(/\A-?\d+(\.\d+)?\z/) ? BigDecimal(text) : nil
   end
-  private :build_charts, :chart_decimal, :load_position_labels, :option_label
+  private :load_project_filters, :build_charts, :chart_decimal, :load_position_labels, :option_label
 end
