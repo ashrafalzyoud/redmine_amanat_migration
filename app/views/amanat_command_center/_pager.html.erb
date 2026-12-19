@@ -1,0 +1,21 @@
+<%# Redmine-style paging on one line: « previous 1 2 3 … 42 next », range and per-page choices. %>
+<% window = 2 %>
+<% pages = ([1, @total_pages] + ((@page - window)..(@page + window)).to_a).select { |n| n.between?(1, @total_pages) }.uniq.sort %>
+<% first_row = @count.zero? ? 0 : (@page - 1) * @per_page + 1 %>
+<% last_row = [@page * @per_page, @count].min %>
+<nav class="cc-paging">
+  <ul class="cc-pages">
+    <% if @page > 1 %><li><%= link_to '« السابق', amanat_command_center_path(@keep.merge(page: @page - 1)) %></li><% end %>
+    <% previous = nil %>
+    <% pages.each do |n| %>
+      <% if previous && n - previous > 1 %><li class="gap">…</li><% end %>
+      <li><%= n == @page ? content_tag(:span, n, class: 'current') : link_to(n, amanat_command_center_path(@keep.merge(page: n))) %></li>
+      <% previous = n %>
+    <% end %>
+    <% if @page < @total_pages %><li><%= link_to 'القادم »', amanat_command_center_path(@keep.merge(page: @page + 1)) %></li><% end %>
+  </ul>
+  <span class="cc-range">(<%= first_row %>-<%= last_row %>/<%= number_with_delimiter(@count) %>)</span>
+  <span class="cc-perpage">لكل صفحة:
+    <% AmanatCommandCenterController::PER_PAGE_OPTIONS.each_with_index do |n, i| %><%= ' ,'.html_safe if i.positive? %> <%= n == @per_page ? content_tag(:strong, n) : link_to(n, amanat_command_center_path(@keep.merge(per_page: n, page: 1))) %><% end %>
+  </span>
+</nav>

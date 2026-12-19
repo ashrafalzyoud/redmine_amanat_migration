@@ -9,6 +9,11 @@ class AmanatCommandCenterController < ApplicationController
     scope = Issue.where(tracker_id: tracker, project_id: Project.where(status: Project::STATUS_ACTIVE).select(:id))
     load_project_filters
     scope = scope.where(project_id: @filtered_project_ids) if @filtered_project_ids
+    load_budget_class_filter
+    if @budget_classes.any?
+      matching = CustomValue.where(customized_type: 'Issue', custom_field_id: BUDGET_CLASS_FIELD, value: @budget_classes).select(:customized_id)
+      scope = scope.where(id: matching).or(scope.where(parent_id: matching))
+    end
     @projects = Project.where(id: scope.select(:project_id)).order(:name).pluck(:name, :id)
     @project_id = params[:project_id].to_i
     @project_id = 0 unless @projects.any? { |_name, id| id == @project_id }
@@ -28,10 +33,11 @@ class AmanatCommandCenterController < ApplicationController
     end
     @shared_fields = @rules.flat_map(&:last).tally.select { |_id, count| count > 1 }
 
-    @page = params[:page].to_i.clamp(1, 10000)
-    @rows = scope.order(:id).offset((@page - 1) * 50).limit(51).to_a
-    @next_page = @rows.size > 50
-    @rows = @rows.first(50)
+    @per_page = PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : PER_PAGE_OPTIONS.first
+    @total_pages = [(@count.to_f / @per_page).ceil, 1].max
+    @page = params[:page].to_i.clamp(1, @total_pages)
+    @rows = scope.order(:id).offset((@page - 1) * @per_page).limit(@per_page).to_a
+    @keep = { project_id: @project_id, pf: @filters, bc: @budget_classes, per_page: @per_page }
     @field_ids = [454, 456, 468, 448, 541, 536, 537]
     @values = CustomValue.where(customized_type: 'Issue', customized_id: @rows.map(&:id), custom_field_id: @field_ids)
                          .order(:id).group_by(&:customized_id).transform_values { |rows| rows.index_by(&:custom_field_id) }
@@ -44,6 +50,8 @@ class AmanatCommandCenterController < ApplicationController
       @after = BigDecimal(remaining) - @amount if remaining.match?(/\A-?\d+(\.\d+)?\z/)
     end
   end
+
+  PER_PAGE_OPTIONS = [25, 50, 100, 150, 200, 250, 300, 400, 500, 1000].freeze
 
   def guide; end
 
@@ -67,6 +75,17 @@ class AmanatCommandCenterController < ApplicationController
       ids = CustomValue.where(customized_type: 'Project', custom_field_id: id, value: value).pluck(:customized_id)
       @filtered_project_ids = @filtered_project_ids ? (@filtered_project_ids & ids) : ids
     end
+  end
+
+  # Budget class (field 539) lives on the annual reserve (the position's parent);
+  # several classes can be chosen at once.
+  BUDGET_CLASS_FIELD = 539
+
+  def load_budget_class_filter
+    field = CustomField.find_by(id: BUDGET_CLASS_FIELD)
+    @budget_class_options = field ? Array(field.possible_values_options).map { |o| o.is_a?(Array) ? o : [o.to_s, o.to_s] } : []
+    allowed = @budget_class_options.map { |_label, value| value.to_s }
+    @budget_classes = Array(params[:bc]).map(&:to_s).reject(&:empty?) & allowed
   end
 
   # Readable values for the position table: the reserve fields (budget field, year)
@@ -132,5 +151,5 @@ class AmanatCommandCenterController < ApplicationController
     text = value.to_s.strip
     text.match?(/\A-?\d+(\.\d+)?\z/) ? BigDecimal(text) : nil
   end
-  private :load_project_filters, :build_charts, :chart_decimal, :load_position_labels, :option_label
+  private :load_budget_class_filter, :load_project_filters, :build_charts, :chart_decimal, :load_position_labels, :option_label
 end

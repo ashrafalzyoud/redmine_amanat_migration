@@ -171,4 +171,19 @@ class CommandCenterFiltersAndGuideTest < Minitest::Test
   def test_command_center_counts_active_projects_only
     assert_includes read('app/controllers/amanat_command_center_controller.rb'), 'Project::STATUS_ACTIVE'
   end
+
+  def test_budget_class_filter_is_multi_select_on_field_539
+    source = read('app/controllers/amanat_command_center_controller.rb')
+    assert_includes source, 'BUDGET_CLASS_FIELD = 539'
+    assert_includes source, 'params[:bc]'
+    assert_includes read('app/views/amanat_command_center/index.html.erb'), "check_box_tag 'bc[]'"
+  end
+
+  def test_table_uses_redmine_style_paging
+    assert_includes read('app/controllers/amanat_command_center_controller.rb'), 'PER_PAGE_OPTIONS = [25, 50, 100, 150, 200, 250, 300, 400, 500, 1000]'
+    pager = read('app/views/amanat_command_center/_pager.html.erb')
+    assert_includes pager, 'القادم »'
+    assert_includes pager, 'لكل صفحة'
+    assert_includes read('app/views/amanat_command_center/index.html.erb'), "render 'amanat_command_center/pager'"
+  end
 end
