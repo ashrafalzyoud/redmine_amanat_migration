@@ -155,7 +155,7 @@ class CommandCenterFiltersAndGuideTest < Minitest::Test
 
   def test_view_keeps_filters_in_paging_and_simulation
     view = read('app/views/amanat_command_center/index.html.erb')
-    assert_includes view, 'pf: @filters'
+    assert_includes view, '@keep.merge'
     assert_includes view, 'pf[#{id}]'
     assert_includes view, 'amanat_command_center_guide_path'
   end
