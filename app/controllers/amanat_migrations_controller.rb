@@ -428,8 +428,7 @@ class AmanatMigrationsController < ApplicationController
   end
 
   def load_dashboard_positions(overview: false)
-    dashboard = RedmineAmanatMigration::ProjectDashboard.new(project: @project, user: User.current)
-    @positions = overview ? dashboard.overview_positions : dashboard.positions
+    @positions = RedmineAmanatMigration::ProjectDashboard.positions_with_subprojects(project: @project, user: User.current, overview: overview)
   rescue RedmineAmanatMigration::ConfigurationError => e
     @dashboard_error = e.message
     @positions = []

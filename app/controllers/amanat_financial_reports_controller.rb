@@ -106,7 +106,7 @@ class AmanatFinancialReportsController < ApplicationController
   end
 
   def load_positions
-    @positions = Reports.with_referred_observed(dashboard.positions)
+    @positions = Reports.with_referred_observed(RedmineAmanatMigration::ProjectDashboard.positions_with_subprojects(project: @project, user: User.current))
   rescue RedmineAmanatMigration::ConfigurationError => e
     @dashboard_error = e.message
     @positions = []

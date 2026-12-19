@@ -42,6 +42,35 @@ module RedmineAmanatMigration
     PAYMENT_TRACKER_ID = REGISTRY.fetch('trackers').fetch('tender_payment')
     MIGRATION_TABLE = 'amanat_migration_runs'
 
+    MAX_SUBPROJECTS = 50
+    PERMISSION = :view_amanat_migration_dashboard
+
+    # Display only: the positions of the project and of its sub-projects the user
+    # may view. Each row carries :project. Migration screens keep a single project.
+    def self.positions_with_subprojects(project:, user:, overview: false, dashboard_class: self)
+      projects = [project] + display_subprojects(project, user)
+      projects.each_with_index.flat_map do |current, index|
+        dashboard = dashboard_class.new(project: current, user: user)
+        begin
+          rows = overview ? dashboard.overview_positions : dashboard.positions
+        rescue RedmineAmanatMigration::ConfigurationError
+          raise if index.zero?
+
+          rows = []
+        end
+        rows.map { |row| row.merge(project: current) }
+      end
+    end
+
+    def self.display_subprojects(project, user)
+      project.descendants.to_a.select { |child| user.allowed_to?(PERMISSION, child) }.first(MAX_SUBPROJECTS)
+    end
+
+    # The project column is shown only when the rows come from more than one project.
+    def self.multiple_projects?(rows)
+      rows.map { |row| row[:project]&.id }.compact.uniq.size > 1
+    end
+
     attr_reader :project, :user
 
     def initialize(project:, user:)

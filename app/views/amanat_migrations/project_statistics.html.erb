@@ -7,18 +7,19 @@
     <div class="amanat-dashboard-section-head"><div><h3>إحصاءات طلبات الشراء</h3><p>الإجمالي، والطلبات الملغاة، والإجمالي بعد استبعاد الطلبات الملغاة.</p></div><span class="amanat-dashboard-count"><%= number_with_delimiter(work_item_total) %> بند عمل</span></div>
     <% if @positions.empty? %><p class="amanat-dashboard-empty">لا توجد بيانات إحصائية لعرضها.</p>
     <% else %>
+<% show_project = RedmineAmanatMigration::ProjectDashboard.multiple_projects?(@positions) %>
       <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-summary-table amanat-statistics-table">
-        <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>الكلي</th><th>الملغي</th><th>النافذة</th><th>غير مرفوع مشتريات</th><th>مرفوع مشتريات</th><th>غير محال</th><th>محال</th><th>قيد التوريد</th><th>تسديد جزئي</th><th>تسديد كلي</th><th>نسبة خطة الشراء %</th><th>نسبة الإحالات %</th><th>نسبة الإنجاز %</th></tr></thead>
+        <thead><tr><th>م</th><th>ID الموقف</th><% if show_project %><th>المشروع</th><% end %><th>نوع البند (رقم عام / فرعي)</th><th>الكلي</th><th>الملغي</th><th>النافذة</th><th>غير مرفوع مشتريات</th><th>مرفوع مشتريات</th><th>غير محال</th><th>محال</th><th>قيد التوريد</th><th>تسديد جزئي</th><th>تسديد كلي</th><th>نسبة خطة الشراء %</th><th>نسبة الإحالات %</th><th>نسبة الإنجاز %</th></tr></thead>
         <tbody><% @positions.each_with_index do |row,index| %><% stats = row[:item_stats] || {} %><tr>
           <td><%= index + 1 %></td>
-          <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
+          <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td><% if show_project %><td><%= h(row[:project]&.name) %></td><% end %>
           <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if RedmineMyRules::Configuration.tender_tracker_ids(:trust).include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
           <% %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid].each do |key| %><td class="amanat-number"><%= number_with_delimiter(stats[key].to_i) %></td><% end %>
           <% %i[plan_percent referral_percent achievement_percent].each do |key| %><td class="amanat-number"><%= number_with_precision(stats[key] || 0, precision: 1) %>%</td><% end %>
         </tr><% end %></tbody>
         <% count_keys = %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid] %>
         <% sums = count_keys.to_h { |key| [key, @positions.sum { |r| (r[:item_stats] || {})[key].to_i }] } %>
-        <tfoot><tr class="amanat-total-row"><td colspan="3">المجموع</td>
+        <tfoot><tr class="amanat-total-row"><td colspan="<%= show_project ? 4 : 3 %>">المجموع</td>
           <% count_keys.each do |key| %><td class="amanat-number"><%= number_with_delimiter(sums[key]) %></td><% end %>
           <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:submitted], sums[:window]), precision: 1) %>%</td>
           <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:referred], sums[:window]), precision: 1) %>%</td>

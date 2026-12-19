@@ -42,3 +42,39 @@ class ProjectNavWiringTest < Minitest::Test
     assert_match(/%i\[items position\]/, PARTIAL)
   end
 end
+
+# Display screens read the project and its sub-projects; the project column only shows for several projects.
+class SubprojectDisplayTest < Minitest::Test
+  require_relative '../lib/redmine_amanat_migration/project_dashboard'
+
+  P = Struct.new(:id, :name, :children) do
+    def descendants = children || []
+  end
+  U = Struct.new(:denied) do
+    def allowed_to?(_permission, project) = !denied.include?(project.id)
+  end
+  class FakeDashboard
+    ROWS = { 1 => [{ n: 1 }], 2 => [{ n: 2 }, { n: 3 }], 3 => [{ n: 4 }] }.freeze
+    def initialize(project:, user:) = @project = project
+    def positions = ROWS.fetch(@project.id)
+    def overview_positions = positions
+  end
+
+  D = RedmineAmanatMigration::ProjectDashboard
+
+  def test_parent_collects_its_own_and_visible_subproject_rows_with_the_project
+    child = P.new(2, 'child', [])
+    hidden = P.new(3, 'hidden', [])
+    parent = P.new(1, 'parent', [child, hidden])
+    rows = D.positions_with_subprojects(project: parent, user: U.new([3]), dashboard_class: FakeDashboard)
+    assert_equal [1, 2, 3], rows.map { |r| r[:n] }
+    assert_equal [1, 2, 2], rows.map { |r| r[:project].id }
+    assert D.multiple_projects?(rows)
+  end
+
+  def test_single_project_shows_no_project_column
+    only = P.new(1, 'only', [])
+    rows = D.positions_with_subprojects(project: only, user: U.new([]), dashboard_class: FakeDashboard)
+    refute D.multiple_projects?(rows)
+  end
+end
