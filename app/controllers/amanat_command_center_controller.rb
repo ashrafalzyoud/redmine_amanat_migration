@@ -9,9 +9,11 @@ class AmanatCommandCenterController < ApplicationController
     scope = Issue.where(tracker_id: tracker, project_id: Project.where(status: Project::STATUS_ACTIVE).select(:id))
     load_project_filters
     scope = scope.where(project_id: @filtered_project_ids) if @filtered_project_ids
-    load_budget_class_filter
-    if @budget_classes.any?
-      matching = CustomValue.where(customized_type: 'Issue', custom_field_id: BUDGET_CLASS_FIELD, value: @budget_classes).select(:customized_id)
+    load_multi_filters
+    @multi_filters.each do |_param, _label, field_id, _options, selected|
+      next if selected.empty?
+
+      matching = CustomValue.where(customized_type: 'Issue', custom_field_id: field_id, value: selected).select(:customized_id)
       scope = scope.where(id: matching).or(scope.where(parent_id: matching))
     end
     @projects = Project.where(id: scope.select(:project_id)).order(:name).pluck(:name, :id)
@@ -37,7 +39,7 @@ class AmanatCommandCenterController < ApplicationController
     @total_pages = [(@count.to_f / @per_page).ceil, 1].max
     @page = params[:page].to_i.clamp(1, @total_pages)
     @rows = scope.includes(:project).order(:id).offset((@page - 1) * @per_page).limit(@per_page).to_a
-    @keep = { project_id: @project_id, pf: @filters, bc: @budget_classes, per_page: @per_page }
+    @keep = { project_id: @project_id, pf: @filters, per_page: @per_page }.merge(@multi_filters.to_h { |param, _l, _f, _o, selected| [param, selected] })
     @field_ids = [454, 456, 468, 448, 541, 536, 537]
     @values = CustomValue.where(customized_type: 'Issue', customized_id: @rows.map(&:id), custom_field_id: @field_ids)
                          .order(:id).group_by(&:customized_id).transform_values { |rows| rows.index_by(&:custom_field_id) }
@@ -77,15 +79,20 @@ class AmanatCommandCenterController < ApplicationController
     end
   end
 
-  # Budget class (field 539) lives on the annual reserve (the position's parent);
-  # several classes can be chosen at once.
-  BUDGET_CLASS_FIELD = 539
+  # Multi-choice filters on list fields. The value is read from the position
+  # itself or from its annual reserve parent, whichever holds the field:
+  # budget class (539), budget field (447), general number (536), sub number (537).
+  MULTI_FILTERS = [[:bc, 'تصنيف بند الموازنة', 539], [:bf, 'حقل بند الموازنة', 447],
+                   [:gn, 'رقم البند العام', 536], [:sn, 'رقم البند الفرعي', 537]].freeze
 
-  def load_budget_class_filter
-    field = CustomField.find_by(id: BUDGET_CLASS_FIELD)
-    @budget_class_options = field ? Array(field.possible_values_options).map { |o| o.is_a?(Array) ? o : [o.to_s, o.to_s] } : []
-    allowed = @budget_class_options.map { |_label, value| value.to_s }
-    @budget_classes = Array(params[:bc]).map(&:to_s).reject(&:empty?) & allowed
+  def load_multi_filters
+    fields = CustomField.where(id: MULTI_FILTERS.map(&:last)).index_by(&:id)
+    @multi_filters = MULTI_FILTERS.map do |param, label, field_id|
+      field = fields[field_id]
+      options = field ? Array(field.possible_values_options).map { |o| o.is_a?(Array) ? o : [o.to_s, o.to_s] } : []
+      allowed = options.map { |_text, value| value.to_s }
+      [param, label, field_id, options, Array(params[param]).map(&:to_s).reject(&:empty?) & allowed]
+    end
   end
 
   # Readable values for the position table: the reserve fields (budget field, year)
@@ -151,5 +158,5 @@ class AmanatCommandCenterController < ApplicationController
     text = value.to_s.strip
     text.match?(/\A-?\d+(\.\d+)?\z/) ? BigDecimal(text) : nil
   end
-  private :load_budget_class_filter, :load_project_filters, :build_charts, :chart_decimal, :load_position_labels, :option_label
+  private :load_multi_filters, :load_project_filters, :build_charts, :chart_decimal, :load_position_labels, :option_label
 end

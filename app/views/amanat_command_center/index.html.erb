@@ -5,9 +5,9 @@
 <div class="cc-card"><%= form_tag amanat_command_center_path, method: :get do %>
 <div class="cc-filters">
 <% @filter_fields.each do |id, label, options| %><label><%= label %><%= select_tag "pf[#{id}]", options_for_select(options, @filters[id.to_s]), include_blank: 'الكل' %></label><% end %>
-<div class="cc-multi-field"><span>تصنيف بند الموازنة</span>
-<details class="cc-multi"><summary><%= @budget_classes.empty? ? 'الكل' : "#{@budget_classes.size} مختار" %></summary>
-<div class="cc-multi-list"><% @budget_class_options.each do |label, value| %><label><%= check_box_tag 'bc[]', value, @budget_classes.include?(value.to_s), id: nil %> <%= label %></label><% end %></div></details></div>
+<% @multi_filters.each do |param, label, _field, options, selected| %><div class="cc-multi-field"><span><%= label %></span>
+<details class="cc-multi"><summary><%= selected.empty? ? 'الكل' : "#{selected.size} مختار" %></summary>
+<div class="cc-multi-list"><% options.each do |text, value| %><label><%= check_box_tag "#{param}[]", value, selected.include?(value.to_s), id: nil %> <%= text %></label><% end %></div></details></div><% end %>
 <label>المشروع<%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %></label>
 <div class="cc-actions"><%= submit_tag 'عرض' %><%= link_to 'مسح التصفية', amanat_command_center_path %></div>
 </div>
@@ -30,7 +30,7 @@
 <%= render 'amanat_command_center/pager' %></div>
 <% if @position %><div class="cc-card cc-sim"><h3>محاكاة احتياج إضافي للموقف #<%= @position.id %></h3>
 <%= form_tag amanat_command_center_path, method: :get do %>
-<%= hidden_field_tag :project_id, @project_id %><%= hidden_field_tag :per_page, @per_page %><% @filters.each do |id, value| %><%= hidden_field_tag "pf[#{id}]", value %><% end %><% @budget_classes.each do |value| %><%= hidden_field_tag 'bc[]', value, id: nil %><% end %><%= hidden_field_tag :page, @page %><%= hidden_field_tag :position_id, @position.id %>
+<%= hidden_field_tag :project_id, @project_id %><%= hidden_field_tag :per_page, @per_page %><% @filters.each do |id, value| %><%= hidden_field_tag "pf[#{id}]", value %><% end %><% @multi_filters.each do |param, _l, _f, _o, selected| %><% selected.each do |value| %><%= hidden_field_tag "#{param}[]", value, id: nil %><% end %><% end %><%= hidden_field_tag :page, @page %><%= hidden_field_tag :position_id, @position.id %>
 <%= text_field_tag :amount, params[:amount], placeholder: 'المبلغ الإضافي' %><%= submit_tag 'محاكاة' %>
 <% end %>
 <% if @after %><p class="cc-sim-result">المتبقي المتوقع: <strong><%= @after.to_s('F') %></strong> — <%= @after.negative? ? 'تجاوز المخصص' : 'ضمن الرصيد الظاهر' %></p><% elsif params[:amount].present? %><p>لا يمكن المحاكاة: تحقق من المبلغ وحقل المتبقي.</p><% end %></div><% end %>

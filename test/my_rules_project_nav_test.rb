@@ -174,9 +174,9 @@ class CommandCenterFiltersAndGuideTest < Minitest::Test
 
   def test_budget_class_filter_is_multi_select_on_field_539
     source = read('app/controllers/amanat_command_center_controller.rb')
-    assert_includes source, 'BUDGET_CLASS_FIELD = 539'
-    assert_includes source, 'params[:bc]'
-    assert_includes read('app/views/amanat_command_center/index.html.erb'), "check_box_tag 'bc[]'"
+    assert_includes source, 'MULTI_FILTERS'
+    [539, 447, 536, 537].each { |id| assert_includes source, id.to_s }
+    assert_includes read('app/views/amanat_command_center/index.html.erb'), 'check_box_tag "#{param}[]"'
   end
 
   def test_table_uses_redmine_style_paging
