@@ -37,13 +37,13 @@ unless Issue.ancestors.include?(RedmineAmanatMigration::IssuePatch)
   Issue.validate :validate_amanat_required_numbers
 end
 
-Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta40 my_rules=#{RedmineMyRules::BUILD_VERSION}")
+Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta41 my_rules=#{RedmineMyRules::BUILD_VERSION}")
 
 Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'
   author 'Nader Al-Smadi, Hussien Daradkeh & Ashraf Alzyoud'
   description 'Unified Amanat migration and project-selectable workflow rules.'
-  version '0.14.0.beta40'
+  version '0.14.0.beta41'
   requires_redmine version_or_higher: '5.0.0'
 
   settings default: {

@@ -126,3 +126,16 @@ class ProjectSectionsWiringTest < Minitest::Test
     end
   end
 end
+
+class CommandCenterBackLinkTest < Minitest::Test
+  ROOT = File.expand_path('..', __dir__)
+
+  def test_admin_screens_link_back_to_the_command_center
+    %w[app/views/amanat_financial_control/index.html.erb app/views/amanat_performance/index.html.erb
+       app/views/amanat_followups/index.html.erb app/views/amanat_financial_trace/index.html.erb
+       app/views/my_rules/rules_manager/index.html.erb].each do |path|
+      assert_includes File.read(File.join(ROOT, path), encoding: 'UTF-8'), "render 'amanat_command_center/back'", path
+    end
+    assert_includes File.read(File.join(ROOT, 'app/views/amanat_command_center/_back.html.erb'), encoding: 'UTF-8'), 'amanat_command_center_path'
+  end
+end

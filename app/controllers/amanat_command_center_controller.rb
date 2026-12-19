@@ -28,9 +28,10 @@ class AmanatCommandCenterController < ApplicationController
     @rows = scope.order(:id).offset((@page - 1) * 50).limit(51).to_a
     @next_page = @rows.size > 50
     @rows = @rows.first(50)
-    @field_ids = [454, 456, 468, 448, 541]
+    @field_ids = [454, 456, 468, 448, 541, 536, 537]
     @values = CustomValue.where(customized_type: 'Issue', customized_id: @rows.map(&:id), custom_field_id: @field_ids)
                          .order(:id).group_by(&:customized_id).transform_values { |rows| rows.index_by(&:custom_field_id) }
+    load_position_labels
     @position = @rows.find { |issue| issue.id == params[:position_id].to_i }
     raw = params[:amount].to_s
     @amount = BigDecimal(raw) if raw.match?(/\A\d{1,15}(\.\d{1,3})?\z/)
@@ -38,6 +39,42 @@ class AmanatCommandCenterController < ApplicationController
       remaining = @values.fetch(@position.id, {}).fetch(468, nil)&.value.to_s
       @after = BigDecimal(remaining) - @amount if remaining.match?(/\A-?\d+(\.\d+)?\z/)
     end
+  end
+
+  # Readable values for the position table: the reserve fields (budget field, year)
+  # come from the position's annual reserve parent; list values show their label.
+  RESERVE_FIELD_IDS = { budget_field: 447, year: 562 }.freeze
+
+  def load_position_labels
+    parent_ids = @rows.map(&:parent_id).compact.uniq
+    reserve_values = CustomValue.where(customized_type: 'Issue', customized_id: parent_ids, custom_field_id: RESERVE_FIELD_IDS.values)
+                                .pluck(:customized_id, :custom_field_id, :value)
+                                .each_with_object(Hash.new { |h, k| h[k] = {} }) { |(id, field, value), h| h[id][field] = value }
+    fields = IssueCustomField.where(id: RESERVE_FIELD_IDS.values + [448, 541, 536, 537]).index_by(&:id)
+    trackers = Tracker.all.index_by(&:id)
+    @labels = @rows.to_h do |issue|
+      own = @values.fetch(issue.id, {})
+      reserve = reserve_values.fetch(issue.parent_id, {})
+      type_id = own[448]&.value.to_s.to_i
+      type_name = trackers[type_id]&.name || option_label(fields[448], own[448]&.value)
+      key = own[541]&.value.to_s
+      [issue.id, {
+        budget_field: option_label(fields[447], reserve[447]), year: option_label(fields[562], reserve[562]),
+        general: option_label(fields[536], own[536]&.value), sub: option_label(fields[537], own[537]&.value),
+        type: type_name, key: key.empty? || key == '0' ? nil : key
+      }]
+    end
+  end
+
+  def option_label(field, stored)
+    value = stored.to_s
+    return nil if value.empty?
+    return value unless field.respond_to?(:possible_values_options)
+
+    option = Array(field.possible_values_options).find { |entry| (entry.is_a?(Array) ? entry[1] : entry).to_s == value }
+    option ? (option.is_a?(Array) ? option[0].to_s : option.to_s) : value
+  rescue StandardError
+    value
   end
 
   TOP_POSITIONS = 10
@@ -67,5 +104,5 @@ class AmanatCommandCenterController < ApplicationController
     text = value.to_s.strip
     text.match?(/\A-?\d+(\.\d+)?\z/) ? BigDecimal(text) : nil
   end
-  private :build_charts, :chart_decimal
+  private :build_charts, :chart_decimal, :load_position_labels, :option_label
 end

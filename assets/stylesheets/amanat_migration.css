@@ -628,3 +628,4 @@
 .amanat-project-band-count { display:inline-block; margin-inline-start:12px; padding:2px 11px; border-radius:999px; background:#315f9d; color:#fff; font-size:11px; font-weight:700; }
 .amanat-dashboard-table tr.amanat-project-subtotal td, table.list tr.amanat-project-subtotal td { background:#f1f5fa !important; border-top:1px solid #c9d6e6 !important; font-weight:800; color:#203650; text-align:center !important; }
 .amanat-dashboard-table tr.amanat-grand-total td, tfoot tr.amanat-grand-total td { background:#203650 !important; color:#fff !important; border-top:2px solid #263f60 !important; font-weight:800; }
+.amanat-back-link { margin:0 0 10px; font-weight:700; }
