@@ -191,4 +191,16 @@ class CommandCenterFiltersAndGuideTest < Minitest::Test
     assert_includes read('app/views/amanat_command_center/index.html.erb'), '<th>المشروع</th>'
     assert_includes read('app/controllers/amanat_command_center_controller.rb'), 'includes(:project)'
   end
+
+  def test_command_center_is_on_top_menu_behind_a_global_permission
+    init = read('init.rb')
+    assert_includes init, 'permission :view_amanat_command_center'
+    assert_includes init, 'global: true'
+    assert_includes init, 'menu :top_menu, :amanat_command_center'
+    controller = read('app/controllers/amanat_command_center_controller.rb')
+    refute_includes controller, 'before_action :require_admin'
+    assert_includes controller, 'allowed_to_condition(User.current, PERMISSION)'
+    assert_includes read('config/locales/ar.yml'), 'permission_view_amanat_command_center'
+    assert_includes read('config/locales/en.yml'), 'permission_view_amanat_command_center'
+  end
 end

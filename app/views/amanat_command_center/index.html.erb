@@ -1,7 +1,7 @@
 <div dir="rtl" class="cc"><%= render 'amanat_command_center/style' %>
 <div class="cc-hero"><h2>مركز القيادة المالية</h2>
 <p>الموقف المالي المخزن حالياً؛ المحاكاة للقراءة فقط وليست موافقة على الصرف. لا يعاد احتساب شجرة الطلبات.</p>
-<div class="cc-nav"><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %><%= link_to 'الأداء', amanat_performance_path %><%= link_to 'متابعة التحديثات', amanat_followups_path %><%= link_to 'التتبع المالي', amanat_financial_trace_path %><%= link_to 'مدير القواعد', amanat_rules_manager_path %><%= link_to 'دليل الاستخدام', amanat_command_center_guide_path %></div></div>
+<div class="cc-nav"><% if User.current.admin? %><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %><%= link_to 'الأداء', amanat_performance_path %><%= link_to 'متابعة التحديثات', amanat_followups_path %><%= link_to 'التتبع المالي', amanat_financial_trace_path %><%= link_to 'مدير القواعد', amanat_rules_manager_path %><% end %><%= link_to 'دليل الاستخدام', amanat_command_center_guide_path %></div></div>
 <div class="cc-card"><%= form_tag amanat_command_center_path, method: :get do %>
 <div class="cc-filters">
 <% @filter_fields.each do |id, label, options| %><label><%= label %><%= select_tag "pf[#{id}]", options_for_select(options, @filters[id.to_s]), include_blank: 'الكل' %></label><% end %>

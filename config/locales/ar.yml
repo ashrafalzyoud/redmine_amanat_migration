@@ -27,4 +27,5 @@ ar:
   project_module_shared_rules: "الشروط المشتركة"
   project_module_amanat_migration: "موقف مالي الإدارة"
   permission_view_amanat_migration_dashboard: "عرض وتحديث الموقف المالي للإدارة"
+  permission_view_amanat_command_center: "عرض مركز القيادة المالية"
   amanat_audit_invalid_id: "رقم عملية الترحيل غير صالح. ارجع إلى سجل الترحيلات واختر العملية مرة أخرى."

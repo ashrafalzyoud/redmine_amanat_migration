@@ -23,3 +23,4 @@ en:
   amanat_audit_invalid_id: "The migration ID is invalid. Return to the audit log and choose the run again."
   project_module_amanat_migration: "Administration Financial Position"
   permission_view_amanat_migration_dashboard: "View and update administration financial positions"
+  permission_view_amanat_command_center: "View the financial command center"

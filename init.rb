@@ -37,13 +37,13 @@ unless Issue.ancestors.include?(RedmineAmanatMigration::IssuePatch)
   Issue.validate :validate_amanat_required_numbers
 end
 
-Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta50 my_rules=#{RedmineMyRules::BUILD_VERSION}")
+Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta51 my_rules=#{RedmineMyRules::BUILD_VERSION}")
 
 Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'
   author 'Nader Al-Smadi, Hussien Daradkeh & Ashraf Alzyoud'
   description 'Unified Amanat migration and project-selectable workflow rules.'
-  version '0.14.0.beta50'
+  version '0.14.0.beta51'
   requires_redmine version_or_higher: '5.0.0'
 
   settings default: {
@@ -68,6 +68,12 @@ Redmine::Plugin.register :redmine_amanat_migration do
   }, partial: 'settings/redmine_amanat_migration'
 
   menu :admin_menu, :amanat_command_center, { controller: 'amanat_command_center', action: 'index' }, caption: 'مركز القيادة المالية'
+  # Also on the main top menu, for administrators and for roles granted the
+  # global "view command center" permission (read-only, own projects only).
+  permission :view_amanat_command_center, { amanat_command_center: %i[index guide] }, global: true, read: true
+  menu :top_menu, :amanat_command_center, { controller: 'amanat_command_center', action: 'index' },
+       caption: 'مركز القيادة المالية',
+       if: proc { User.current.logged? && (User.current.admin? || User.current.allowed_to?(:view_amanat_command_center, nil, global: true)) }
   project_module :amanat_migration do
     permission :view_amanat_migration_dashboard,
                { amanat_migrations: %i[project_entry project_dashboard project_financial project_financial_alerts project_statistics project_budget_links project_annual_reserves refresh_position refresh_all_positions] }, require: :member

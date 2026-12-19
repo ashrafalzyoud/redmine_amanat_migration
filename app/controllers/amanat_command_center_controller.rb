@@ -1,12 +1,23 @@
 # frozen_string_literal: true
 require 'bigdecimal'
 class AmanatCommandCenterController < ApplicationController
-  before_action :require_admin
+  # Administrators see everything. Other users need the global permission and
+  # see only the projects where their role grants it. The sub-screens
+  # (reconcile, audit, trace, rules...) stay administrator-only.
+  PERMISSION = :view_amanat_command_center
+  before_action :authorize_command_center
+
+  def authorize_command_center
+    return if User.current.admin?
+    return deny_access unless User.current.logged? && User.current.allowed_to?(PERMISSION, nil, global: true)
+  end
+  private :authorize_command_center
 
   def index
     tracker = RedmineMyRules::Configuration.id(:trackers, :tender_financial_position)
     # Active projects only: closed and archived projects are left out.
     scope = Issue.where(tracker_id: tracker, project_id: Project.where(status: Project::STATUS_ACTIVE).select(:id))
+    scope = scope.where(project_id: Project.where(Project.allowed_to_condition(User.current, PERMISSION)).select(:id)) unless User.current.admin?
     load_project_filters
     scope = scope.where(project_id: @filtered_project_ids) if @filtered_project_ids
     load_multi_filters
