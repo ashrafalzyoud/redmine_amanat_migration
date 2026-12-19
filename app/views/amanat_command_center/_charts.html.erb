@@ -16,7 +16,7 @@
     <p class="amanat-muted">لا يوجد مخصص مخزّن لحساب النسب.</p>
   <% end %>
 </div>
-</div></div>
+</div>
 <div class="cc-card"><div class="amanat-chart" role="img" aria-label="أعلى المواقف استهلاكاً للمخصص">
   <h3>أعلى <%= @chart_top.size %> مواقف استهلاكاً للمخصص</h3>
   <% @chart_top.each do |row| %>
@@ -32,4 +32,3 @@
   <% if @chart_top.empty? %><p class="amanat-muted">لا توجد مواقف بمخصص موجب.</p><% end %>
 </div>
 </div></div>
-</div>
