@@ -186,4 +186,9 @@ class CommandCenterFiltersAndGuideTest < Minitest::Test
     assert_includes pager, 'لكل صفحة'
     assert_includes read('app/views/amanat_command_center/index.html.erb'), "render 'amanat_command_center/pager'"
   end
+
+  def test_table_shows_the_project_of_each_position
+    assert_includes read('app/views/amanat_command_center/index.html.erb'), '<th>المشروع</th>'
+    assert_includes read('app/controllers/amanat_command_center_controller.rb'), 'includes(:project)'
+  end
 end

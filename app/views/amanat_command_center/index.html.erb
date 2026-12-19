@@ -22,8 +22,8 @@
 </div>
 <%= render partial: 'amanat_command_center/charts' %>
 <div class="cc-card"><h3>المواقف المالية</h3><div class="cc-tablewrap">
-<table class="list"><thead><tr><th>ID الموقف</th><th>حقل بند الموازنة</th><th>سنة المخصص</th><th>رقم البند العام</th><th>رقم البند الفرعي</th><th>نوع البند</th><th>المخصص</th><th>المرصود</th><th>المتبقي</th><th>محاكاة</th></tr></thead><tbody>
-<% @rows.each do |issue| %><% label = @labels.fetch(issue.id, {}); own = @values.fetch(issue.id, {}) %><tr><td><%= link_to "##{issue.id}", issue_path(issue) %></td>
+<table class="list"><thead><tr><th>ID الموقف</th><th>المشروع</th><th>حقل بند الموازنة</th><th>سنة المخصص</th><th>رقم البند العام</th><th>رقم البند الفرعي</th><th>نوع البند</th><th>المخصص</th><th>المرصود</th><th>المتبقي</th><th>محاكاة</th></tr></thead><tbody>
+<% @rows.each do |issue| %><% label = @labels.fetch(issue.id, {}); own = @values.fetch(issue.id, {}) %><tr><td><%= link_to "##{issue.id}", issue_path(issue) %></td><td><%= link_to issue.project.name, project_path(issue.project) %></td>
 <td><%= h(label[:budget_field].presence || '—') %></td><td><%= h(label[:year].presence || '—') %></td><td><%= h(label[:general].presence || '—') %></td><td><%= h(label[:sub].presence || '—') %></td><td><%= h(label[:type].presence || '—') %></td>
 <% [454, 456, 468].each do |id| %><td class="amanat-number"><%= own.fetch(id, nil)&.value.presence || '—' %><% if id == 456 %><% a = own[454]&.value.to_f; o = own[456]&.value.to_f %><% if a.positive? %><% pct = (o / a * 100) %><span class="cc-bar"><i class="<%= pct > 100 ? 'high' : (pct >= 90 ? 'mid' : '') %>" style="width:<%= [[pct, 0].max, 100].min.round(1) %>%"></i></span><% end %><% end %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(@keep.merge(page: @page, position_id: issue.id)) %></td></tr><% end %>
 </tbody></table></div>

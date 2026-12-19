@@ -36,7 +36,7 @@ class AmanatCommandCenterController < ApplicationController
     @per_page = PER_PAGE_OPTIONS.include?(params[:per_page].to_i) ? params[:per_page].to_i : PER_PAGE_OPTIONS.first
     @total_pages = [(@count.to_f / @per_page).ceil, 1].max
     @page = params[:page].to_i.clamp(1, @total_pages)
-    @rows = scope.order(:id).offset((@page - 1) * @per_page).limit(@per_page).to_a
+    @rows = scope.includes(:project).order(:id).offset((@page - 1) * @per_page).limit(@per_page).to_a
     @keep = { project_id: @project_id, pf: @filters, bc: @budget_classes, per_page: @per_page }
     @field_ids = [454, 456, 468, 448, 541, 536, 537]
     @values = CustomValue.where(customized_type: 'Issue', customized_id: @rows.map(&:id), custom_field_id: @field_ids)
