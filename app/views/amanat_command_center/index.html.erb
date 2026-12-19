@@ -1,34 +1,46 @@
-<div dir="rtl"><h2>مركز القيادة المالية</h2>
+<div dir="rtl" class="cc"><%= render 'amanat_command_center/style' %>
+<div class="cc-hero"><h2>مركز القيادة المالية</h2>
 <p>الموقف المالي المخزن حالياً؛ المحاكاة للقراءة فقط وليست موافقة على الصرف. لا يعاد احتساب شجرة الطلبات.</p>
-<p><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %> | <%= link_to 'الأداء', amanat_performance_path %> | <%= link_to 'متابعة التحديثات', amanat_followups_path %> | <%= link_to 'التتبع المالي', amanat_financial_trace_path %> | <%= link_to 'مدير القواعد', amanat_rules_manager_path %> | <%= link_to 'دليل الاستخدام', amanat_command_center_guide_path %></p>
-<%= form_tag amanat_command_center_path, method: :get do %>
-<p>
-<% @filter_fields.each do |id, label, options| %><label><%= label %> <%= select_tag "pf[#{id}]", options_for_select(options, @filters[id.to_s]), include_blank: 'الكل' %></label> <% end %>
-<label>المشروع <%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %></label>
-<%= submit_tag 'عرض' %> <%= link_to 'مسح التصفية', amanat_command_center_path %></p>
-<% end %>
-<p>عدد المواقف: <%= number_with_delimiter(@count) %></p>
+<div class="cc-nav"><%= link_to 'مطابقة الأرصدة', amanat_financial_control_path %><%= link_to 'الأداء', amanat_performance_path %><%= link_to 'متابعة التحديثات', amanat_followups_path %><%= link_to 'التتبع المالي', amanat_financial_trace_path %><%= link_to 'مدير القواعد', amanat_rules_manager_path %><%= link_to 'دليل الاستخدام', amanat_command_center_guide_path %></div></div>
+<div class="cc-card"><%= form_tag amanat_command_center_path, method: :get do %>
+<div class="cc-filters">
+<% @filter_fields.each do |id, label, options| %><label><%= label %><%= select_tag "pf[#{id}]", options_for_select(options, @filters[id.to_s]), include_blank: 'الكل' %></label><% end %>
+<label>المشروع<%= select_tag :project_id, options_for_select(@projects, @project_id), include_blank: 'جميع المشاريع' %></label>
+<div class="cc-actions"><%= submit_tag 'عرض' %><%= link_to 'مسح التصفية', amanat_command_center_path %></div>
+</div>
+<% end %></div>
+<% allocation = @totals.fetch(454, BigDecimal('0')) %>
+<div class="cc-kpis">
+<div class="cc-kpi"><span>عدد المواقف</span><strong><%= number_with_delimiter(@count) %></strong></div>
+<div class="cc-kpi"><span>المخصص</span><strong><%= number_with_delimiter(allocation.round(3).to_s('F')) %></strong></div>
+<div class="cc-kpi warn"><span>المرصود</span><strong><%= number_with_delimiter(@totals.fetch(456, BigDecimal('0')).round(3).to_s('F')) %></strong></div>
+<div class="cc-kpi ok"><span>المتبقي</span><strong><%= number_with_delimiter(@totals.fetch(468, BigDecimal('0')).round(3).to_s('F')) %></strong></div>
+<div class="cc-kpi <%= @negative.positive? ? 'bad' : 'ok' %>"><span>مواقف برصيد سالب</span><strong><%= @negative %></strong></div>
+</div>
 <%= render partial: 'amanat_command_center/charts' %>
+<div class="cc-card"><h3>المواقف المالية</h3><div class="cc-tablewrap">
 <table class="list"><thead><tr><th>ID الموقف</th><th>حقل بند الموازنة</th><th>سنة المخصص</th><th>رقم البند العام</th><th>رقم البند الفرعي</th><th>نوع البند</th><th>المخصص</th><th>المرصود</th><th>المتبقي</th><th>محاكاة</th></tr></thead><tbody>
 <% @rows.each do |issue| %><% label = @labels.fetch(issue.id, {}); own = @values.fetch(issue.id, {}) %><tr><td><%= link_to "##{issue.id}", issue_path(issue) %></td>
 <td><%= h(label[:budget_field].presence || '—') %></td><td><%= h(label[:year].presence || '—') %></td><td><%= h(label[:general].presence || '—') %></td><td><%= h(label[:sub].presence || '—') %></td><td><%= h(label[:type].presence || '—') %></td>
-<% [454, 456, 468].each do |id| %><td class="amanat-number"><%= own.fetch(id, nil)&.value.presence || '—' %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page, position_id: issue.id) %></td></tr><% end %>
-</tbody></table>
-<%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page - 1) if @page > 1 %>
-<%= link_to 'التالي', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page + 1) if @next_page %>
-<% if @position %><div class="box"><h3>محاكاة احتياج إضافي للموقف #<%= @position.id %></h3>
+<% [454, 456, 468].each do |id| %><td class="amanat-number"><%= own.fetch(id, nil)&.value.presence || '—' %><% if id == 456 %><% a = own[454]&.value.to_f; o = own[456]&.value.to_f %><% if a.positive? %><% pct = (o / a * 100) %><span class="cc-bar"><i class="<%= pct > 100 ? 'high' : (pct >= 90 ? 'mid' : '') %>" style="width:<%= [[pct, 0].max, 100].min.round(1) %>%"></i></span><% end %><% end %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page, position_id: issue.id) %></td></tr><% end %>
+</tbody></table></div>
+<div class="cc-pager"><%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page - 1) if @page > 1 %>
+<%= link_to 'التالي', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page + 1) if @next_page %></div></div>
+<% if @position %><div class="cc-card cc-sim"><h3>محاكاة احتياج إضافي للموقف #<%= @position.id %></h3>
 <%= form_tag amanat_command_center_path, method: :get do %>
 <%= hidden_field_tag :project_id, @project_id %><% @filters.each do |id, value| %><%= hidden_field_tag "pf[#{id}]", value %><% end %><%= hidden_field_tag :page, @page %><%= hidden_field_tag :position_id, @position.id %>
 <%= text_field_tag :amount, params[:amount], placeholder: 'المبلغ الإضافي' %><%= submit_tag 'محاكاة' %>
 <% end %>
-<% if @after %><p>المتبقي المتوقع: <strong><%= @after.to_s('F') %></strong> — <%= @after.negative? ? 'تجاوز المخصص' : 'ضمن الرصيد الظاهر' %></p><% elsif params[:amount].present? %><p>لا يمكن المحاكاة: تحقق من المبلغ وحقل المتبقي.</p><% end %></div><% end %>
+<% if @after %><p class="cc-sim-result">المتبقي المتوقع: <strong><%= @after.to_s('F') %></strong> — <%= @after.negative? ? 'تجاوز المخصص' : 'ضمن الرصيد الظاهر' %></p><% elsif params[:amount].present? %><p>لا يمكن المحاكاة: تحقق من المبلغ وحقل المتبقي.</p><% end %></div><% end %>
 </div>
 
-<div dir="rtl"><h3>مؤشرات الرصيد المالي</h3>
+<details open><summary>مؤشرات الرصيد المالي</summary>
 <p>مواقف برصيد سالب: <strong><%= @negative %></strong></p>
 <table class="list"><thead><tr><th>الحقل</th><th>المجموع المخزن</th></tr></thead><tbody>
 <% {454 => 'المخصص', 456 => 'المرصود', 458 => 'المحال', 459 => 'المسدد', 460 => 'غير المسدد', 468 => 'المتبقي', 488 => 'المرفوع'}.each do |id, label| %><tr><td><%= label %></td><td><%= number_with_delimiter(@totals.fetch(id, 0).to_d.to_s('F')) %></td></tr><% end %></tbody></table>
-<h3>محلل قواعد سير العمل</h3><p>المراجع الرقمية المباشرة فقط؛ الاشتراك في حقل لا يثبت تعارضاً.</p>
+</details>
+<details><summary>محلل قواعد سير العمل</summary><p>المراجع الرقمية المباشرة فقط؛ الاشتراك في حقل لا يثبت تعارضاً.</p>
 <p><%= @shared_fields.sort.map { |id, count| "##{id} (#{count})" }.join('، ') %></p>
 <table class="list"><thead><tr><th>القاعدة</th><th>الحدث</th><th>المجلد</th><th>مفعلة عالمياً</th><th>الحقول</th></tr></thead><tbody>
-<% @rules.each do |name, event, topic, enabled, fields| %><tr><td><%= name %></td><td><%= event %></td><td><%= topic %></td><td><%= enabled ? 'نعم' : 'لا' %></td><td><%= fields.join('، ') %></td></tr><% end %></tbody></table></div>
+<% @rules.each do |name, event, topic, enabled, fields| %><tr><td><%= name %></td><td><%= event %></td><td><%= topic %></td><td><span class="cc-chip <%= enabled ? 'ok' : 'no' %>"><%= enabled ? 'نعم' : 'لا' %></span></td><td><%= fields.join('، ') %></td></tr><% end %></tbody></table></details>
+</div>

@@ -1,4 +1,4 @@
-<div dir="rtl">
+<div dir="rtl" class="cc">
 <h2>نتيجة المحاكاة للبند #<%= @issue_id %></h2>
 <p>لم يُحفظ شيء؛ أُلغيت المعاملة بعد التنفيذ. الحدث: <%= @event %><%= " — قاعدة: #{@only_rule}" if @only_rule %>. القواعد المنفذة: <%= @outcome.rules_run %>.</p>
 <p><strong><%= @outcome.ok ? 'ستنجح القواعد' : 'ستمنع القواعد الحفظ' %></strong></p>

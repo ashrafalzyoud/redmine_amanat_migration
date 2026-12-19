@@ -1,4 +1,4 @@
-<div dir="rtl">
+<div dir="rtl" class="cc">
 <%= render 'amanat_command_center/back' %><h2>تتبع المسار المالي</h2>
 <%= form_tag amanat_financial_trace_path, method: :get do %><%= number_field_tag :issue_id, params[:issue_id], min: 1, required: true %><%= submit_tag 'تتبع البند' %><% end %>
 <% if @issue %><table class="list"><thead><tr><th>بند العمل</th><th>النوع</th><th>المرصود</th><th>المحال</th><th>المسدد</th><th>غير المسدد</th><th>المرفوع</th><th>الوفورات</th></tr></thead><tbody>

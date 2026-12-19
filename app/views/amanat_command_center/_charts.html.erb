@@ -1,22 +1,6 @@
 <% allocation = @totals.fetch(454, BigDecimal('0')) %>
-<style>
-  .amanat-chart { margin: 12px 0 18px; max-width: 760px; }
-  .amanat-chart-row { display: grid; grid-template-columns: 130px 1fr 90px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
-  .amanat-chart-track { background: rgba(127,127,127,.18); border-radius: 4px; height: 16px; overflow: hidden; }
-  .amanat-chart-fill { height: 100%; border-radius: 4px; background: #2f6fb3; }
-  .amanat-chart-fill.is-high { background: #c0392b; }
-  .amanat-chart-fill.is-mid { background: #d68910; }
-  .amanat-chart-value { text-align: left; direction: ltr; font-variant-numeric: tabular-nums; }
-  .amanat-kpis { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 14px; }
-  .amanat-kpi { border: 1px solid rgba(127,127,127,.35); border-radius: 6px; padding: 8px 14px; min-width: 150px; }
-  .amanat-kpi strong { display: block; font-size: 18px; direction: ltr; text-align: right; }
-</style>
-<div class="amanat-kpis">
-  <div class="amanat-kpi"><span>المخصص</span><strong><%= number_with_delimiter(allocation.round(3).to_s('F')) %></strong></div>
-  <div class="amanat-kpi"><span>المتبقي</span><strong><%= number_with_delimiter(@totals.fetch(468, BigDecimal('0')).round(3).to_s('F')) %></strong></div>
-  <div class="amanat-kpi"><span>مواقف برصيد سالب</span><strong><%= @negative %></strong></div>
-</div>
-<div class="amanat-chart" role="img" aria-label="نسبة كل مجموع من المخصص">
+<div class="cc-grid2">
+<div class="cc-card"><div class="amanat-chart" role="img" aria-label="نسبة كل مجموع من المخصص">
   <h3>كل مجموع كنسبة من المخصص</h3>
   <% if allocation.positive? %>
     <% @chart_bars.each do |bar| %>
@@ -32,7 +16,8 @@
     <p class="amanat-muted">لا يوجد مخصص مخزّن لحساب النسب.</p>
   <% end %>
 </div>
-<div class="amanat-chart" role="img" aria-label="أعلى المواقف استهلاكاً للمخصص">
+</div></div>
+<div class="cc-card"><div class="amanat-chart" role="img" aria-label="أعلى المواقف استهلاكاً للمخصص">
   <h3>أعلى <%= @chart_top.size %> مواقف استهلاكاً للمخصص</h3>
   <% @chart_top.each do |row| %>
     <% percent = row[:percent].to_d %>
@@ -45,4 +30,6 @@
     </div>
   <% end %>
   <% if @chart_top.empty? %><p class="amanat-muted">لا توجد مواقف بمخصص موجب.</p><% end %>
+</div>
+</div></div>
 </div>
