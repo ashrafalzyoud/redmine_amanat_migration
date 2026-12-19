@@ -9,9 +9,9 @@
 <% end %>
 <p>عدد المواقف: <%= number_with_delimiter(@count) %></p>
 <%= render partial: 'amanat_command_center/charts' %>
-<table class="list"><thead><tr><th>ID الموقف</th><th>حقل بند الموازنة</th><th>سنة المخصص</th><th>رقم البند العام</th><th>رقم البند الفرعي</th><th>نوع البند</th><th>المفتاح</th><th>المخصص</th><th>المرصود</th><th>المتبقي</th><th>محاكاة</th></tr></thead><tbody>
+<table class="list"><thead><tr><th>ID الموقف</th><th>حقل بند الموازنة</th><th>سنة المخصص</th><th>رقم البند العام</th><th>رقم البند الفرعي</th><th>نوع البند</th><th>المخصص</th><th>المرصود</th><th>المتبقي</th><th>محاكاة</th></tr></thead><tbody>
 <% @rows.each do |issue| %><% label = @labels.fetch(issue.id, {}); own = @values.fetch(issue.id, {}) %><tr><td><%= link_to "##{issue.id}", issue_path(issue) %></td>
-<td><%= h(label[:budget_field].presence || '—') %></td><td><%= h(label[:year].presence || '—') %></td><td><%= h(label[:general].presence || '—') %></td><td><%= h(label[:sub].presence || '—') %></td><td><%= h(label[:type].presence || '—') %></td><td><%= h(label[:key].presence || '—') %></td>
+<td><%= h(label[:budget_field].presence || '—') %></td><td><%= h(label[:year].presence || '—') %></td><td><%= h(label[:general].presence || '—') %></td><td><%= h(label[:sub].presence || '—') %></td><td><%= h(label[:type].presence || '—') %></td>
 <% [454, 456, 468].each do |id| %><td class="amanat-number"><%= own.fetch(id, nil)&.value.presence || '—' %></td><% end %><td><%= link_to 'اختيار', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page, position_id: issue.id) %></td></tr><% end %>
 </tbody></table>
 <%= link_to 'السابق', amanat_command_center_path(project_id: @project_id, pf: @filters, page: @page - 1) if @page > 1 %>
