@@ -7,6 +7,7 @@ require_relative 'lib/redmine_amanat_migration/field_ids'
 require_relative 'lib/redmine_amanat_migration/run_index'
 require_relative 'lib/redmine_amanat_migration/configuration'
 require_relative 'lib/redmine_amanat_migration/budget_line_catalog'
+require_relative 'lib/redmine_amanat_migration/project_groups'
 require_relative 'lib/redmine_amanat_migration/project_dashboard'
 require_relative 'lib/redmine_amanat_migration/post_migration_refresh'
 require_relative 'lib/redmine_amanat_migration/financial_reports'
@@ -36,13 +37,13 @@ unless Issue.ancestors.include?(RedmineAmanatMigration::IssuePatch)
   Issue.validate :validate_amanat_required_numbers
 end
 
-Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta39 my_rules=#{RedmineMyRules::BUILD_VERSION}")
+Rails.logger.info("[redmine_amanat_migration][boot] integrated_plugin_loaded amanat=0.14.0.beta40 my_rules=#{RedmineMyRules::BUILD_VERSION}")
 
 Redmine::Plugin.register :redmine_amanat_migration do
   name 'Redmine Amanat + My Rules'
   author 'Nader Al-Smadi, Hussien Daradkeh & Ashraf Alzyoud'
   description 'Unified Amanat migration and project-selectable workflow rules.'
-  version '0.14.0.beta39'
+  version '0.14.0.beta40'
   requires_redmine version_or_higher: '5.0.0'
 
   settings default: {

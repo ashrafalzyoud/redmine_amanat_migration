@@ -74,6 +74,7 @@ class AmanatFinancialReportsController < ApplicationController
                               .order('journals.created_on DESC, journals.id DESC').limit(300).to_a
                end
     @label_by_issue = @positions.to_h { |row| [row[:issue].id, position_label(row)] }
+    @project_by_issue = @positions.to_h { |row| [row[:issue].id, row[:project]] }
   end
 
   private

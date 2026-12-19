@@ -1,0 +1,2 @@
+<%# شريط عنوان مشروع داخل جدول يضم عدة مشاريع: locals project, count, colspan %>
+<tr class="amanat-project-band"><td colspan="<%= colspan %>"><strong><%= h(project.name) %></strong><span class="amanat-project-band-count"><%= number_with_delimiter(count) %> <%= local_assigns[:unit] || 'موقف' %></span></td></tr>

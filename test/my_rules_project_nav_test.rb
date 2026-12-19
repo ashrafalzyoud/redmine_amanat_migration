@@ -78,3 +78,51 @@ class SubprojectDisplayTest < Minitest::Test
     refute D.multiple_projects?(rows)
   end
 end
+
+class ProjectGroupsTest < Minitest::Test
+  require_relative '../lib/redmine_amanat_migration/project_groups'
+  G = RedmineAmanatMigration::ProjectGroups
+  P = Struct.new(:id, :name)
+
+  def test_one_project_is_a_single_section_without_a_band
+    rows = [{ project: P.new(1, 'a'), n: 1 }, { project: P.new(1, 'a'), n: 2 }]
+    groups = G.groups(rows) { |r| r[:project] }
+    assert_equal 1, groups.size
+    assert_nil groups.first.first
+    refute G.multiple?(groups)
+  end
+
+  def test_several_projects_become_ordered_sections_with_their_rows
+    a = P.new(1, 'a')
+    b = P.new(2, 'b')
+    rows = [{ project: a, n: 1 }, { project: b, n: 2 }, { project: a, n: 3 }]
+    groups = G.groups(rows) { |r| r[:project] }
+    assert_equal [a, b], groups.map(&:first)
+    assert_equal [[1, 3], [2]], groups.map { |_p, items| items.map { |r| r[:n] } }
+    assert G.multiple?(groups)
+  end
+
+  def test_rows_without_a_project_stay_one_plain_section
+    groups = G.groups([{ n: 1 }]) { |r| r[:project] }
+    refute G.multiple?(groups)
+  end
+end
+
+class ProjectSectionsWiringTest < Minitest::Test
+  ROOT = File.expand_path('..', __dir__)
+
+  def view(path) = File.read(File.join(ROOT, path), encoding: 'UTF-8')
+
+  def test_every_position_screen_uses_project_sections_not_a_column
+    %w[app/views/amanat_migrations/project_dashboard.html.erb app/views/amanat_migrations/project_financial.html.erb
+       app/views/amanat_migrations/project_statistics.html.erb app/views/amanat_migrations/project_financial_alerts.html.erb
+       app/views/amanat_migrations/project_annual_reserves.html.erb app/views/amanat_financial_reports/health.html.erb
+       app/views/amanat_financial_reports/forecast.html.erb app/views/amanat_financial_reports/planning.html.erb
+       app/views/amanat_financial_reports/closing.html.erb app/views/amanat_financial_reports/timeline.html.erb].each do |path|
+      source = view(path)
+      assert_includes source, 'ProjectGroups.groups', path
+      assert_includes source, 'project_band', path
+      refute_includes source, '<th>المشروع</th>', path
+    end
+  end
+end

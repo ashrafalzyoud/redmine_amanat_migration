@@ -5,16 +5,16 @@
 <p>فحص للقراءة فقط لـ <%= @checked %> موقفاً: تناقض الحقول المخزنة مع المحتسب منها. لا يعدّل شيئاً.</p>
 <% if @findings.empty? %><p class="amanat-dashboard-empty">لا توجد ملاحظات.</p><% else %>
 <table class="list"><thead><tr><th>الموقف</th><th>الملاحظات</th></tr></thead><tbody>
-<% @findings.each do |f| %><tr><td><%= link_to position_label(f[:row]), issue_path(f[:row][:issue]) %></td>
-<td><ul><% f[:codes].each do |code| %><li><%= RedmineAmanatMigration::FinancialReports::HEALTH_CODES.fetch(code) %></li><% end %></ul></td></tr><% end %>
+<% fg = RedmineAmanatMigration::ProjectGroups.groups(@findings) { |f| f[:row][:project] }; fgrouped = RedmineAmanatMigration::ProjectGroups.multiple?(fg) %><% fg.each do |fp, frows| %><% if fgrouped %><%= render 'amanat_migrations/project_band', project: fp, count: frows.size, colspan: 2, unit: 'ملاحظة' %><% end %><% frows.each do |f| %><tr><td><%= link_to position_label(f[:row]), issue_path(f[:row][:issue]) %></td>
+<td><ul><% f[:codes].each do |code| %><li><%= RedmineAmanatMigration::FinancialReports::HEALTH_CODES.fetch(code) %></li><% end %></ul></td></tr><% end %><% end %>
 </tbody></table>
 <% end %>
 <h4>مواقف غير مرتبطة بالشجرة المالية</h4>
 <p>موقف لا يتبع مخصصاً سنوياً أو لا يرتبط ببند تسديد/أمانات لا تتحدّث أرقامه تلقائياً، فقد يبدو سليماً وهو قديم.</p>
 <% if @unlinked.empty? %><p class="amanat-dashboard-empty">كل المواقف مرتبطة.</p><% else %>
 <table class="list"><thead><tr><th>الموقف</th><th>السبب</th></tr></thead><tbody>
-<% @unlinked.each do |f| %><tr><td><%= link_to position_label(f[:row]), issue_path(f[:row][:issue]) %></td>
-<td><ul><% f[:codes].each do |code| %><li><%= RedmineAmanatMigration::FinancialReports::UNLINKED_CODES.fetch(code) %></li><% end %></ul></td></tr><% end %>
+<% ug = RedmineAmanatMigration::ProjectGroups.groups(@unlinked) { |f| f[:row][:project] }; ugrouped = RedmineAmanatMigration::ProjectGroups.multiple?(ug) %><% ug.each do |up, urows| %><% if ugrouped %><%= render 'amanat_migrations/project_band', project: up, count: urows.size, colspan: 2, unit: 'موقف' %><% end %><% urows.each do |f| %><tr><td><%= link_to position_label(f[:row]), issue_path(f[:row][:issue]) %></td>
+<td><ul><% f[:codes].each do |code| %><li><%= RedmineAmanatMigration::FinancialReports::UNLINKED_CODES.fetch(code) %></li><% end %></ul></td></tr><% end %><% end %>
 </tbody></table>
 <% end %>
 </div>

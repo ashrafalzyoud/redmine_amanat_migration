@@ -7,24 +7,29 @@
     <div class="amanat-dashboard-section-head"><div><h3>إحصاءات طلبات الشراء</h3><p>الإجمالي، والطلبات الملغاة، والإجمالي بعد استبعاد الطلبات الملغاة.</p></div><span class="amanat-dashboard-count"><%= number_with_delimiter(work_item_total) %> بند عمل</span></div>
     <% if @positions.empty? %><p class="amanat-dashboard-empty">لا توجد بيانات إحصائية لعرضها.</p>
     <% else %>
-<% show_project = RedmineAmanatMigration::ProjectDashboard.multiple_projects?(@positions) %>
+<% groups = RedmineAmanatMigration::ProjectGroups.groups(@positions) { |r| r[:project] }; grouped = RedmineAmanatMigration::ProjectGroups.multiple?(groups) %>
+      <%
+        count_keys = %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid]
+        stat_sum = ->(rows) { count_keys.to_h { |key| [key, rows.sum { |r| (r[:item_stats] || {})[key].to_i }] } }
+        reports = RedmineAmanatMigration::FinancialReports
+        stat_cells = lambda do |sums|
+          cells = count_keys.map { |key| %(<td class="amanat-number">#{number_with_delimiter(sums[key])}</td>) }
+          [[:submitted], [:referred], [:fully_paid]].each { |(key)| cells << %(<td class="amanat-number">#{number_with_precision(reports.percent_of(sums[key], sums[:window]), precision: 1)}%</td>) }
+          cells.join.html_safe
+        end
+      %>
       <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-summary-table amanat-statistics-table">
-        <thead><tr><th>م</th><th>ID الموقف</th><% if show_project %><th>المشروع</th><% end %><th>نوع البند (رقم عام / فرعي)</th><th>الكلي</th><th>الملغي</th><th>النافذة</th><th>غير مرفوع مشتريات</th><th>مرفوع مشتريات</th><th>غير محال</th><th>محال</th><th>قيد التوريد</th><th>تسديد جزئي</th><th>تسديد كلي</th><th>نسبة خطة الشراء %</th><th>نسبة الإحالات %</th><th>نسبة الإنجاز %</th></tr></thead>
-        <tbody><% @positions.each_with_index do |row,index| %><% stats = row[:item_stats] || {} %><tr>
+        <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>الكلي</th><th>الملغي</th><th>النافذة</th><th>غير مرفوع مشتريات</th><th>مرفوع مشتريات</th><th>غير محال</th><th>محال</th><th>قيد التوريد</th><th>تسديد جزئي</th><th>تسديد كلي</th><th>نسبة خطة الشراء %</th><th>نسبة الإحالات %</th><th>نسبة الإنجاز %</th></tr></thead>
+        <tbody><% groups.each do |project, rows| %><% if grouped %><%= render 'project_band', project: project, count: rows.size, colspan: 16 %><% end %>
+          <% rows.each_with_index do |row,index| %><tr>
           <td><%= index + 1 %></td>
-          <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td><% if show_project %><td><%= h(row[:project]&.name) %></td><% end %>
+          <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
           <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if RedmineMyRules::Configuration.tender_tracker_ids(:trust).include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
-          <% %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid].each do |key| %><td class="amanat-number"><%= number_with_delimiter(stats[key].to_i) %></td><% end %>
-          <% %i[plan_percent referral_percent achievement_percent].each do |key| %><td class="amanat-number"><%= number_with_precision(stats[key] || 0, precision: 1) %>%</td><% end %>
-        </tr><% end %></tbody>
-        <% count_keys = %i[total canceled window not_submitted submitted not_referred referred supply partial fully_paid] %>
-        <% sums = count_keys.to_h { |key| [key, @positions.sum { |r| (r[:item_stats] || {})[key].to_i }] } %>
-        <tfoot><tr class="amanat-total-row"><td colspan="<%= show_project ? 4 : 3 %>">المجموع</td>
-          <% count_keys.each do |key| %><td class="amanat-number"><%= number_with_delimiter(sums[key]) %></td><% end %>
-          <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:submitted], sums[:window]), precision: 1) %>%</td>
-          <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:referred], sums[:window]), precision: 1) %>%</td>
-          <td class="amanat-number"><%= number_with_precision(RedmineAmanatMigration::FinancialReports.percent_of(sums[:fully_paid], sums[:window]), precision: 1) %>%</td>
-        </tr></tfoot>
+          <%= stat_cells.call(stat_sum.call([row])) %>
+        </tr><% end %>
+          <% if grouped %><tr class="amanat-total-row amanat-project-subtotal"><td colspan="3">مجموع <%= h(project.name) %></td><%= stat_cells.call(stat_sum.call(rows)) %></tr><% end %>
+        <% end %></tbody>
+        <tfoot><tr class="amanat-total-row <%= 'amanat-grand-total' if grouped %>"><td colspan="3"><%= grouped ? 'المجموع الكلي' : 'المجموع' %></td><%= stat_cells.call(stat_sum.call(@positions)) %></tr></tfoot>
       </table></div>
     <% end %>
   </section>

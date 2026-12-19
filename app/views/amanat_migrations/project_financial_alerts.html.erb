@@ -1,7 +1,6 @@
 <% content_for :header_tags do %><%= stylesheet_link_tag 'amanat_migration', plugin: 'redmine_amanat_migration' %><% end %>
 <% @page_heading = 'تنبيهات الموقف المالي' %>
 <%= render 'project_header' %>
-<% show_project = RedmineAmanatMigration::ProjectDashboard.multiple_projects?(@positions) %>
 <div class="amanat-dashboard amanat-dashboard-v2 amanat-financial-page amanat-financial-alerts-page" dir="rtl">
   <% thresholds = RedmineAmanatMigration::FinancialReports.alert_thresholds(RedmineAmanatMigration::Configuration.options)
      found = RedmineAmanatMigration::FinancialReports.alerts(@positions, thresholds)
@@ -10,7 +9,7 @@
      summaries = {}
      summary_for = lambda do |position|
        summaries[position.id] ||= begin
-         result = RedmineAmanatMigration::PositionSummary.new(project: @project, user: User.current, position: position).call
+         result = RedmineAmanatMigration::PositionSummary.new(project: position.project || @project, user: User.current, position: position).call
          [result, RedmineAmanatMigration::PositionSummary.status_for(result)]
        rescue StandardError => e
          Rails.logger.error("[redmine_amanat_migration][alerts] summary_failed position_id=#{position.id} #{e.class}: #{e.message}")
@@ -20,7 +19,7 @@
      can_update = User.current.allowed_to?(:edit_issues, @project)
      mismatched = (@positions || []).select { |row| (entry = summary_for.call(row[:issue])) && entry[1].needs_update }
      listed_positions = ((found[:remaining] || []) + (found[:savings] || []) + (found[:low_percent] || []) + mismatched).map { |row| row[:issue] }.uniq(&:id)
-     update_ids = listed_positions.select { |position| (entry = summary_for.call(position)) && entry[1].updatable? }.map(&:id) %>
+     update_ids = listed_positions.select { |position| position.project_id == @project.id && (entry = summary_for.call(position)) && entry[1].updatable? }.map(&:id) %>
   <% if can_update && update_ids.any? %>
     <%= button_to "تحديث الكل (#{update_ids.size} موقف)", refresh_project_amanat_position_summaries_path(@project),
           params: { position_ids: update_ids, return_to: 'alerts' }, method: :post, form: { data: { turbo: false } }, class: 'button' %>
@@ -43,13 +42,16 @@
         <p class="amanat-dashboard-empty">لا توجد مواقف تحت الحد المضبوط في هذا الجدول.</p>
       <% else %>
         <div class="amanat-dashboard-table-wrap"><table class="list amanat-dashboard-table amanat-financial-detail-table amanat-financial-alert-table">
-          <thead><tr><th>م</th><th>ID الموقف</th><% if show_project %><th>المشروع</th><% end %><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th><th>تحديث</th></tr></thead>
+          <thead><tr><th>م</th><th>ID الموقف</th><th>نوع البند (رقم عام / فرعي)</th><th>المخصص السنوي</th><th>المرصود</th><th>الإحالة</th><th>المسدّد</th><th>غير المسدّد</th><th>المرفوع للتسديد</th><th>المتبقي</th><th>الوفر المالي</th><th>تحديث</th></tr></thead>
           <tbody>
-            <% alert[:rows].each_with_index do |row, index| %>
-              <% entry = summary_for.call(row[:issue]) %>
+            <% alert_groups = RedmineAmanatMigration::ProjectGroups.groups(alert[:rows]) { |r| r[:project] }; alert_grouped = RedmineAmanatMigration::ProjectGroups.multiple?(alert_groups) %>
+            <% alert_groups.each do |alert_project, alert_rows| %>
+            <% if alert_grouped %><%= render 'project_band', project: alert_project, count: alert_rows.size, colspan: 12 %><% end %>
+            <% alert_rows.each_with_index do |row, index| %>
+              <% entry = summary_for.call(row[:issue]); target_project = row[:project] || @project; row_can_update = User.current.allowed_to?(:edit_issues, target_project) %>
               <tr class="has-negative">
                 <td><%= index + 1 %></td>
-                <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td><% if show_project %><td><%= h(row[:project]&.name) %></td><% end %>
+                <td><%= link_to "##{row[:issue].id}", issue_path(row[:issue]) %></td>
                 <td><%= h(row[:tracker]&.name || "Tracker ##{row[:tracker_id]}") %><% if trust_tracker_ids.include?(row[:tracker_id].to_i) %> (<%= h(row[:general_number].presence || '—') %> / <%= h(row[:sub_number].presence || '—') %>)<% end %></td>
                 <td class="amanat-number"><%= number_with_delimiter(row[:overview_values][:annual_budget], delimiter: ',') %></td>
                 <% %i[observed referral paid unpaid submitted].each do |role| %><td class="amanat-number"><%= number_with_delimiter(row[:totals][role], delimiter: ',') %></td><% end %>
@@ -58,13 +60,13 @@
                 <td rowspan="2" class="amanat-summary-update">
                   <% if entry && entry[1].blocked? %>
                     ⚠ يحتاج مراجعة<br><small><%= h(entry[1].blocked_reason) %></small>
-                    <%= link_to 'التفاصيل', project_amanat_position_summary_path(@project, row[:issue]) %>
+                    <%= link_to 'التفاصيل', project_amanat_position_summary_path(target_project, row[:issue]) %>
                   <% elsif entry && entry[1].needs_update %>
-                    <% if can_update %>
-                      <%= button_to 'تحديث', refresh_project_amanat_position_summaries_path(@project), params: { position_ids: [row[:issue].id], return_to: 'alerts' },
+                    <% if row_can_update %>
+                      <%= button_to 'تحديث', refresh_project_amanat_position_summaries_path(target_project), params: { position_ids: [row[:issue].id], return_to: 'alerts' },
                             method: :post, form: { data: { turbo: false } }, class: 'button-small' %>
                     <% else %>يحتاج تحديثاً<% end %>
-                    <%= link_to 'التفاصيل', project_amanat_position_summary_path(@project, row[:issue]) %>
+                    <%= link_to 'التفاصيل', project_amanat_position_summary_path(target_project, row[:issue]) %>
                   <% elsif entry %>✓ مطابق<% else %>—<% end %>
                 </td>
               </tr>
@@ -76,6 +78,7 @@
                 <% end %>
                 <td></td><td></td>
               </tr>
+            <% end %>
             <% end %>
           </tbody>
         </table></div>

@@ -8,7 +8,8 @@
 <label>نسبة النمو % <%= text_field_tag :growth, @growth, size: 6 %></label> <%= submit_tag 'احسب' %></p>
 <% end %>
 <table class="list"><thead><tr><th>الموقف</th><th>المخصص الحالي</th><th>الأساس</th><th>المقترح</th><th>الفرق عن الحالي</th></tr></thead><tbody>
-<% @plan[:lines].each do |l| %><tr><td><%= link_to position_label(l[:row]), issue_path(l[:row][:issue]) %></td><td class="amanat-number"><%= money(l[:current_budget]) %></td><td class="amanat-number"><%= money(l[:base]) %></td><td class="amanat-number"><%= money(l[:proposed]) %></td><td class="amanat-number"><%= money(l[:change]) %></td></tr><% end %>
-<tr><th>المجموع</th><th><%= money(@plan[:totals][:current_budget]) %></th><th><%= money(@plan[:totals][:base]) %></th><th><%= money(@plan[:totals][:proposed]) %></th><th><%= money(@plan[:totals][:change]) %></th></tr>
+<% pg = RedmineAmanatMigration::ProjectGroups.groups(@plan[:lines]) { |l| l[:row][:project] }; pgrouped = RedmineAmanatMigration::ProjectGroups.multiple?(pg) %><% pg.each do |pp, plines| %><% if pgrouped %><%= render 'amanat_migrations/project_band', project: pp, count: plines.size, colspan: 5 %><% end %><% plines.each do |l| %><tr><td><%= link_to position_label(l[:row]), issue_path(l[:row][:issue]) %></td><td class="amanat-number"><%= money(l[:current_budget]) %></td><td class="amanat-number"><%= money(l[:base]) %></td><td class="amanat-number"><%= money(l[:proposed]) %></td><td class="amanat-number"><%= money(l[:change]) %></td></tr><% end %>
+<% if pgrouped %><tr class="amanat-total-row amanat-project-subtotal"><td>مجموع <%= h(pp.name) %></td><% %i[current_budget base proposed change].each do |k| %><td class="amanat-number"><%= money(plines.sum(0.to_d) { |l| l[k].to_d }) %></td><% end %></tr><% end %><% end %>
+<tr class="amanat-total-row"><th><%= pgrouped ? 'المجموع الكلي' : 'المجموع' %></th><th><%= money(@plan[:totals][:current_budget]) %></th><th><%= money(@plan[:totals][:base]) %></th><th><%= money(@plan[:totals][:proposed]) %></th><th><%= money(@plan[:totals][:change]) %></th></tr>
 </tbody></table>
 </div>

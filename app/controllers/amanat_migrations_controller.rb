@@ -162,8 +162,7 @@ class AmanatMigrationsController < ApplicationController
 
   def project_annual_reserves
     @amanat_section = :annual_reserves
-    dashboard = RedmineAmanatMigration::ProjectDashboard.new(project: @project, user: User.current)
-    @annual_reserves = dashboard.annual_reserves
+    @annual_reserves = RedmineAmanatMigration::ProjectDashboard.annual_reserves_with_subprojects(project: @project, user: User.current)
   rescue StandardError => e
     render_error status: 500, message: unexpected_problem(e, 'project-annual-reserves')
   end

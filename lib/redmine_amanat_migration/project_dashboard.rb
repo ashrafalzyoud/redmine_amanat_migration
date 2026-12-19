@@ -48,11 +48,20 @@ module RedmineAmanatMigration
     # Display only: the positions of the project and of its sub-projects the user
     # may view. Each row carries :project. Migration screens keep a single project.
     def self.positions_with_subprojects(project:, user:, overview: false, dashboard_class: self)
+      rows_with_subprojects(project: project, user: user, dashboard_class: dashboard_class) do |dashboard|
+        overview ? dashboard.overview_positions : dashboard.positions
+      end
+    end
+
+    def self.annual_reserves_with_subprojects(project:, user:, dashboard_class: self)
+      rows_with_subprojects(project: project, user: user, dashboard_class: dashboard_class, &:annual_reserves)
+    end
+
+    def self.rows_with_subprojects(project:, user:, dashboard_class:)
       projects = [project] + display_subprojects(project, user)
       projects.each_with_index.flat_map do |current, index|
-        dashboard = dashboard_class.new(project: current, user: user)
         begin
-          rows = overview ? dashboard.overview_positions : dashboard.positions
+          rows = yield(dashboard_class.new(project: current, user: user))
         rescue RedmineAmanatMigration::ConfigurationError
           raise if index.zero?
 
@@ -61,6 +70,7 @@ module RedmineAmanatMigration
         rows.map { |row| row.merge(project: current) }
       end
     end
+    private_class_method :rows_with_subprojects
 
     def self.display_subprojects(project, user)
       project.descendants.to_a.select { |child| user.allowed_to?(PERMISSION, child) }.first(MAX_SUBPROJECTS)
